@@ -42,14 +42,19 @@ export const deleteProduct = (id) => {
 
 // Compras
 export const createPurchase = (order) => post('/api/purchases', order);
-export const getPurchases = async (idCustomer) =>
-  (await requestJson(`/api/purchases?id_customer=${idCustomer}`)).purchases;
-export const getLatestPurchaseId = async (idCustomer) =>
-  (await requestJson(`/api/purchases/latest?id_customer=${idCustomer}`)).id_purchase;
+export const getPurchases = async () => (await requestJson('/api/purchases')).purchases;
+export const getPurchaseById = async (id) => (await requestJson(`/api/purchases/${id}`)).purchase;
+export const cancelPurchase = (id) => requestJson(`/api/purchases/${id}`, { method: 'DELETE' });
+export const getPendingPurchases = async () =>
+  (await requestJson('/api/admin/purchases')).purchases;
+export const updatePurchaseStatus = (id, estado) =>
+  requestJson(`/api/admin/purchases/${id}`, { method: 'PATCH', json: { estado } });
+export const getLatestPurchaseId = async () =>
+  (await requestJson('/api/purchases/latest')).id_purchase;
 
 /** Descarga la factura en PDF de una compra. */
-export async function downloadInvoice(purchaseId, idCustomer) {
-  const response = await request(`/api/purchases/invoice?id=${purchaseId}&id_customer=${idCustomer}`);
+export async function downloadInvoice(purchaseId) {
+  const response = await request(`/api/purchases/invoice?id=${purchaseId}`);
   const blobUrl = URL.createObjectURL(await response.blob());
   const link = Object.assign(document.createElement('a'), { href: blobUrl, download: `invoice_${purchaseId}.pdf` });
   document.body.appendChild(link);

@@ -18,17 +18,22 @@ El JWT incluye `{ id, username, email, type }` donde `type` es `1` para administ
 |---|---|---|---|
 | GET | `/api/products` | — | `200 { products: [...] }` |
 | GET | `/api/products?id=1` | — | `200 { product }` · `404` |
-| POST | `/api/products` | form-data: `name, category, description, size, price, image?` | `201` · `400` si el archivo no es imagen |
-| PUT | `/api/products` | form-data: `id` + los campos a cambiar (si no hay `image`, se conserva la actual) | `200` · `400` sin id · `404` |
-| DELETE | `/api/products` | form-data: `id` | `200` · `400` sin id |
+| POST | `/api/products` | form-data: `name, category, description, size, price, image?` · requiere JWT admin | `201` · `400` datos inválidos; imágenes JPEG/PNG/GIF/WebP hasta 5 MB |
+| PUT | `/api/products` | form-data: `id` + campos a cambiar · requiere JWT admin | `200` · `400` datos inválidos · `404` |
+| DELETE | `/api/products` | form-data: `id` · requiere JWT admin | `200` · `400` sin id · `404` |
 
 ## Compras — `server/controllers/purchase.controller.js`
 
 | Método | Ruta | Datos | Respuestas |
 |---|---|---|---|
-| POST | `/api/purchases` | JSON `{ id_customer, items: [...], total }` | `201 { message, id_purchase }` · `400` |
-| GET | `/api/purchases?id_customer=1` | — | `200 { purchases: [...] }` · `400` |
-| GET | `/api/purchases/latest?id_customer=1` | — | `200 { id_purchase }` · `404` sin compras |
-| GET | `/api/purchases/invoice?id=11&id_customer=1` | — | `200` PDF (`application/pdf`) · `404` |
+| POST | `/api/purchases` | JWT cliente y JSON `{ items: [{ id_product, quantity }] }` | `201 { message, id_purchase }` · calcula el total y persiste las líneas con su precio unitario |
+| GET | `/api/purchases` | JWT cliente | `200 { purchases: [...] }` |
+| GET | `/api/purchases/:id` | JWT propietario | `200 { purchase: { ..., items: [...] } }` · `404` |
+| GET | `/api/purchases/latest` | JWT cliente | `200 { id_purchase }` · `404` sin compras |
+| GET | `/api/purchases/invoice?id=11` | JWT propietario | `200` PDF (`application/pdf`) · `404` |
+| DELETE | `/api/purchases/:id` | JWT propietario | Cancela solo pedidos `pendiente`; `409` si ya cambió de estado |
+| GET | `/api/admin/purchases` | JWT admin | Lista pedidos `pendiente` |
+| PATCH | `/api/admin/purchases/:id` | JWT admin, JSON `{ "estado": "aceptado" \| "declinado" }` | Actualiza solo pedidos `pendiente`; `409` si ya cambió de estado |
 
-> El esquema actual solo guarda el encabezado de la compra (`purchases`); los `items` se validan pero no se persisten.
+> `purchase_details` almacena productos, cantidades y el precio unitario histórico de cada línea. Las compras anteriores a la migración no tienen detalle retroactivo.
+> En instalaciones existentes, aplicar `database/migrations/20261204_purchase_details.sql` para habilitar el detalle de facturas y el precio decimal.

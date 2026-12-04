@@ -37,19 +37,14 @@ export default function ProductsPage() {
 
     try {
       const { message, id_purchase } = await createPurchase({
-        id_customer: user.id,
-        customer: user.username,
-        total: cart.total,
         items: cart.items.map(({ product }) => ({
           id_product: product.id,
-          name: product.name,
           quantity: 1,
-          price: Number(product.price)
         }))
       });
       setLastPurchaseId(id_purchase);
       alert(message);
-      if (confirm('Download invoice now?')) await downloadInvoice(id_purchase, user.id);
+      if (confirm('Download invoice now?')) await downloadInvoice(id_purchase);
       cart.clear();
       closeCart();
     } catch (error) {
@@ -62,8 +57,8 @@ export default function ProductsPage() {
     if (!user) return;
 
     try {
-      const purchaseId = lastPurchaseId ?? await getLatestPurchaseId(user.id);
-      await downloadInvoice(purchaseId, user.id);
+      const purchaseId = lastPurchaseId ?? await getLatestPurchaseId();
+      await downloadInvoice(purchaseId);
     } catch (error) {
       alert(`Could not download the invoice: ${describeError(error)}`);
     }

@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Field } from './FormFields.jsx';
-import { deleteProduct, describeError, getProducts, saveProduct } from '../services/api.js';
+import {
+  deleteProduct,
+  describeError,
+  getPendingPurchases,
+  getProducts,
+  saveProduct,
+  updatePurchaseStatus,
+} from '../services/api.js';
 
 const FORM_FIELDS = ['id', 'category', 'name', 'description', 'size', 'price'];
 const SIZE_FORMAT = /^\d+(,\d+)*$/;
@@ -9,6 +16,9 @@ export default function AdminDashboard({ user }) {
   const [products, setProducts] = useState([]);
   const [mode, setMode] = useState('CREATE');
   const [loadError, setLoadError] = useState('');
+  const [pendingPurchases, setPendingPurchases] = useState([]);
+  const [purchaseError, setPurchaseError] = useState('');
+  const [updatingPurchaseId, setUpdatingPurchaseId] = useState(null);
   const formRef = useRef(null);
 
   async function loadProducts() {
@@ -22,6 +32,12 @@ export default function AdminDashboard({ user }) {
   }
 
   useEffect(() => { loadProducts(); }, []);
+  useEffect(() => {
+    getPendingPurchases().then(setPendingPurchases).catch((error) => {
+      console.error(error);
+      setPurchaseError('Error loading pending orders.');
+    });
+  }, []);
 
   function resetForm() {
     formRef.current.reset();
@@ -54,7 +70,10 @@ export default function AdminDashboard({ user }) {
     if (!form.elements.namedItem('image').files.length) formData.delete('image');
 
     if (!SIZE_FORMAT.test(formData.get('size'))) return alert('Please enter a valid size format (e.g., 38,39,40).');
-    if (!(Number(formData.get('price')) > 0)) return alert('Please enter a valid price greater than 0.');
+    const price = String(formData.get('price'));
+    if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(price) || !(Number(price) > 0)) {
+      return alert('Please enter a valid price with up to two decimal places.');
+    }
 
     return submit(() => saveProduct(mode === 'CREATE' ? 'POST' : 'PUT', formData));
   }
@@ -67,9 +86,43 @@ export default function AdminDashboard({ user }) {
     return submit(() => deleteProduct(id));
   }
 
+  async function handlePurchaseStatus(id, estado) {
+    setUpdatingPurchaseId(id);
+    try {
+      await updatePurchaseStatus(id, estado);
+      setPendingPurchases((current) => current.filter((purchase) => purchase.id_purchase !== id));
+      setPurchaseError('');
+    } catch (error) {
+      setPurchaseError(describeError(error));
+    } finally {
+      setUpdatingPurchaseId(null);
+    }
+  }
+
   return (
     <>
       <h1>Welcome {user.username} (Admin)</h1>
+      <section>
+        <h2>Pending orders</h2>
+        {purchaseError && <p className="form-hint">{purchaseError}</p>}
+        {pendingPurchases.length ? (
+          <table>
+            <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Actions</th></tr></thead>
+            <tbody>{pendingPurchases.map((purchase) => (
+              <tr key={purchase.id_purchase}>
+                <td>#{purchase.id_purchase}</td>
+                <td>{purchase.customer}</td>
+                <td>{new Date(purchase.date).toLocaleDateString()}</td>
+                <td>${purchase.total.toFixed(2)}</td>
+                <td>
+                  <button type="button" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'aceptado')}>Accept</button>
+                  <button type="button" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'declinado')}>Decline</button>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        ) : !purchaseError ? <p className="cart-empty">No pending orders.</p> : null}
+      </section>
       <div className="crud-actions">
         <button type="button" className={`crud-mode-btn${mode === 'CREATE' ? ' active-mode' : ''}`} onClick={resetForm}>
           <i className="fa-solid fa-user-pen" aria-hidden="true" /> Add Product <i className="fa-solid fa-square-plus" aria-hidden="true" />
@@ -86,7 +139,7 @@ export default function AdminDashboard({ user }) {
         <div className="crud-form-side">
           <form className="form" ref={formRef} onSubmit={(event) => event.preventDefault()}>
             <Field id="inputId" label="ID (Read Only)" type="number" name="id" placeholder="ID automatically" readOnly />
-            <Field id="inputImage" label="Image Product" type="file" name="image" accept="image/*" />
+            <Field id="inputImage" label="Image Product" type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp" />
             <Field id="inputCategory" label="Select Category" as="select" name="category" required defaultValue="">
               <option value="" disabled>Select the category</option>
               <option value="men">Men</option>
@@ -95,7 +148,7 @@ export default function AdminDashboard({ user }) {
             <Field id="inputName" label="Product Name" type="text" name="name" required />
             <Field id="inputDescription" label="Description" type="text" name="description" required />
             <Field id="inputSize" label="Size (Ej: 38,39,40)" type="text" name="size" required />
-            <Field id="inputPrice" label="Price" type="number" name="price" required />
+            <Field id="inputPrice" label="Price" type="number" name="price" min="0.01" max="99999999.99" step="0.01" required />
             <button type="button" id="btn-submit-crud" onClick={handleSave}>
               {mode === 'CREATE' ? 'Add New Product' : 'Update Product'}
             </button>
@@ -113,7 +166,7 @@ export default function AdminDashboard({ user }) {
                       <td><strong>{product.id}</strong></td>
                       <td>{product.category}</td>
                       <td>{product.name}</td>
-                      <td>${product.price}</td>
+                      <td>${Number(product.price).toFixed(2)}</td>
                       <td><button type="button" className="btn-select-prod" onClick={() => selectProduct(product)}>Select</button></td>
                     </tr>
                   ))}
