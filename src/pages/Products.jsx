@@ -8,8 +8,8 @@ import { createPurchase, describeError, downloadInvoice, getLatestPurchaseId, ge
 import { getUser } from '../services/session.js';
 
 /** Devuelve el usuario logueado o lo manda a iniciar sesión. */
-function requireUser(message) {
-  const user = getUser();
+async function requireUser(message) {
+  const user = await getUser();
   if (!user) {
     alert(message);
     navigate(ROUTES.login);
@@ -32,24 +32,19 @@ export default function ProductsPage() {
   async function checkout() {
     if (!cart.count) return alert('Your cart is already empty.');
 
-    const user = requireUser('Please log in to complete your purchase. Your cart items will be saved!');
+    const user = await requireUser('Please log in to complete your purchase. Your cart items will be saved!');
     if (!user || !confirm(`Proceed to checkout with ${cart.count} item(s)?`)) return;
 
     try {
       const { message, id_purchase } = await createPurchase({
-        id_customer: user.id,
-        customer: user.username,
-        total: cart.total,
         items: cart.items.map(({ product }) => ({
           id_product: product.id,
-          name: product.name,
           quantity: 1,
-          price: Number(product.price)
         }))
       });
       setLastPurchaseId(id_purchase);
       alert(message);
-      if (confirm('Download invoice now?')) await downloadInvoice(id_purchase, user.id);
+      if (confirm('Download invoice now?')) await downloadInvoice(id_purchase);
       cart.clear();
       closeCart();
     } catch (error) {
@@ -58,12 +53,12 @@ export default function ProductsPage() {
   }
 
   async function invoice() {
-    const user = requireUser('Please log in.');
+    const user = await requireUser('Please log in.');
     if (!user) return;
 
     try {
-      const purchaseId = lastPurchaseId ?? await getLatestPurchaseId(user.id);
-      await downloadInvoice(purchaseId, user.id);
+      const purchaseId = lastPurchaseId ?? await getLatestPurchaseId();
+      await downloadInvoice(purchaseId);
     } catch (error) {
       alert(`Could not download the invoice: ${describeError(error)}`);
     }

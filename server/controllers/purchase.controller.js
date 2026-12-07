@@ -1,45 +1,75 @@
-import { HttpError, json } from "../lib/http.js";
-import { PurchaseRepository } from "../repositories/PurchaseRepo.ts";
+import { HttpError, getRequestContext, json } from "../lib/http.js";
+import { requireAdmin, requireUser } from "../lib/auth.js";
+import { InvalidPurchaseError, PurchaseRepository } from "../repositories/PurchaseRepo.ts";
 import { buildInvoicePdf } from "../services/invoice.service.js";
+import { recordAudit } from "../services/audit.service.js";
 
-function customerIdFrom(url) {
-  const idCustomer = Number(url.searchParams.get("id_customer"));
-  if (!idCustomer) throw new HttpError(400, "Missing id_customer parameter");
-  return idCustomer;
+function positiveId(value, message = "Invalid purchase ID") {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id < 1) throw new HttpError(400, message);
+  return id;
 }
 
 export async function createPurchase(req) {
-  const { id_customer, items, total } = await req.json();
-  if (!id_customer || !Array.isArray(items) || items.length === 0) {
+  const user = await requireUser(req);
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    throw new HttpError(400, "A valid JSON request body is required");
+  }
+  const { items } = body ?? {};
+  if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
     throw new HttpError(400, "Missing order data");
   }
 
-  const purchaseTotal = Number(total);
-  if (!Number.isFinite(purchaseTotal) || purchaseTotal < 0) {
-    throw new HttpError(400, "Invalid purchase total");
+  let totalQuantity = 0;
+  const purchaseItems = [];
+  for (const item of items) {
+    const id_product = positiveId(item?.id_product, "Invalid product ID");
+    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) {
+      throw new HttpError(400, "Invalid product quantity");
+    }
+    totalQuantity += item.quantity;
+    purchaseItems.push({ id_product, quantity: item.quantity });
   }
+  if (totalQuantity > 100) throw new HttpError(400, "Order quantity exceeds the supported limit");
 
-  const id_purchase = await PurchaseRepository.create(Number(id_customer), purchaseTotal);
+  let id_purchase;
+  try {
+    id_purchase = await PurchaseRepository.createWithItems(user.id, purchaseItems);
+  } catch (error) {
+    if (error instanceof InvalidPurchaseError) throw new HttpError(400, error.message);
+    throw error;
+  }
   return json({ message: "Purchase registered successfully!", id_purchase }, 201);
 }
 
-export async function getPurchases(_req, url) {
-  const purchases = await PurchaseRepository.listByCustomer(customerIdFrom(url));
+export async function getPurchases(req) {
+  const user = await requireUser(req);
+  const purchases = await PurchaseRepository.listByCustomer(user.id);
   return json({ purchases });
 }
 
-export async function getLatestPurchaseId(_req, url) {
-  const id_purchase = await PurchaseRepository.latestIdByCustomer(customerIdFrom(url));
+export async function getLatestPurchaseId(req) {
+  const user = await requireUser(req);
+  const id_purchase = await PurchaseRepository.latestIdByCustomer(user.id);
   if (id_purchase === null) throw new HttpError(404, "No purchases");
   return json({ id_purchase });
 }
 
-export async function getInvoicePDF(_req, url) {
-  const idCustomer = customerIdFrom(url);
-  const idPurchase = Number(url.searchParams.get("id"));
-  if (!idPurchase) throw new HttpError(400, "Missing required parameters");
+export async function getPurchaseById(req, _url, id) {
+  const user = await requireUser(req);
+  const purchase = await PurchaseRepository.findForCustomer(positiveId(id), user.id);
+  if (!purchase) throw new HttpError(404, "Purchase not found");
+  return json({ purchase });
+}
 
-  const purchase = await PurchaseRepository.findForCustomer(idPurchase, idCustomer);
+export async function getInvoicePDF(req, url) {
+  const user = await requireUser(req);
+  const idPurchase = positiveId(url.searchParams.get("id"));
+
+  const purchase = await PurchaseRepository.findForCustomer(idPurchase, user.id);
   if (!purchase) throw new HttpError(404, "Invoice not found or unauthorized");
 
   return new Response(await buildInvoicePdf(purchase), {
@@ -48,4 +78,43 @@ export async function getInvoicePDF(_req, url) {
       "Content-Disposition": `attachment; filename=invoice_${idPurchase}.pdf`,
     },
   });
+}
+
+export async function cancelPurchase(req, _url, id) {
+  const user = await requireUser(req);
+  const updated = await PurchaseRepository.updatePendingStatus(positiveId(id), user.id, "cancelado");
+  if (!updated) {
+    const purchase = await PurchaseRepository.findStatusById(Number(id));
+    if (!purchase || purchase.id_customer !== user.id) throw new HttpError(404, "Purchase not found");
+    throw new HttpError(409, "Only pending purchases can be canceled");
+  }
+  return json({ message: "Purchase canceled successfully" });
+}
+
+export async function getPendingPurchases(req) {
+  await requireAdmin(req);
+  const purchases = await PurchaseRepository.listPending();
+  return json({ purchases });
+}
+
+export async function updatePurchaseStatus(req, _url, id) {
+  const admin = await requireAdmin(req);
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    throw new HttpError(400, "A valid JSON request body is required");
+  }
+  if (!["aceptado", "declinado"].includes(body?.estado)) {
+    throw new HttpError(400, 'estado must be "aceptado" or "declinado"');
+  }
+
+  const purchaseId = positiveId(id);
+  const updated = await PurchaseRepository.updatePendingStatus(purchaseId, null, body.estado);
+  if (!updated) {
+    if (!(await PurchaseRepository.findStatusById(purchaseId))) throw new HttpError(404, "Purchase not found");
+    throw new HttpError(409, "Only pending purchases can be updated");
+  }
+  await recordAudit({ userId: admin.id, action: "purchase.status", entity: "purchase", entityId: purchaseId, ip: getRequestContext(req).ip });
+  return json({ message: "Purchase status updated successfully", estado: body.estado });
 }

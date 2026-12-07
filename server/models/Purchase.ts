@@ -1,4 +1,13 @@
-export type PurchaseStatus = "Approved" | "Canceled";
+export type PurchaseStatus = "pendiente" | "aceptado" | "declinado" | "cancelado";
+
+export interface PurchaseItem {
+  id_detail: number;
+  id_product: number;
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+  subtotal: number;
+}
 
 export interface Purchase {
   id_purchase: number;
@@ -7,6 +16,5 @@ export interface Purchase {
   total: number;
   date: Date;
   status: PurchaseStatus;
-  /** El esquema actual no guarda el detalle de la compra, por eso siempre va vacío. */
-  items: [];
+  items: PurchaseItem[];
 }

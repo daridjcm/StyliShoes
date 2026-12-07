@@ -32,20 +32,31 @@ export async function buildInvoicePdf(purchase) {
 
   autoTable(doc, {
     startY: 70,
-    head: [["#", "Product Name", "Unit Price", "Qty", "Total"]],
-    body: [["", "Item details are not stored by the current database schema", "", "", ""]],
+    head: [["Product Name", "Quantity", "Unit Price", "Subtotal"]],
+    body: purchase.items.length
+      ? purchase.items.map((item) => [
+        item.product_name,
+        item.quantity,
+        `$${item.unit_price.toFixed(2)}`,
+        `$${item.subtotal.toFixed(2)}`,
+      ])
+      : [["No item details available", "", "", ""]],
     headStyles: { fillColor: [114, 7, 7], textColor: [255, 255, 255], fontStyle: "bold" },
     styles: { font: "helvetica", fontSize: 10, vAlign: "middle" },
     columnStyles: {
-      0: { cellWidth: 10 },
+      1: { halign: "center" },
       2: { halign: "right" },
-      3: { halign: "center" },
-      4: { halign: "right" },
+      3: { halign: "right" },
     },
   });
 
   doc.setFont("helvetica", "bold").setFontSize(12);
-  doc.text(`Total Amount: $${purchase.total.toFixed(2)}`, 200, doc.lastAutoTable.finalY + 10, { align: "right" });
+  let totalY = doc.lastAutoTable.finalY + 10;
+  if (totalY > 280) {
+    doc.addPage();
+    totalY = 20;
+  }
+  doc.text(`Total Amount: $${purchase.total.toFixed(2)}`, 200, totalY, { align: "right" });
 
   return Buffer.from(doc.output("arraybuffer"));
 }

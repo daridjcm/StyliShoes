@@ -1,22 +1,30 @@
+import { useEffect } from 'react';
 import { BreadcrumbHeader, Footer } from '../components/Layout.jsx';
 import { Field, TermsCheck, formValues } from '../components/FormFields.jsx';
-import { ROUTES, navigate } from '../routes.js';
+import { ROUTES } from '../routes.js';
 import { describeError, login } from '../services/api.js';
-import { saveSession } from '../services/session.js';
+import { getUser } from '../services/session.js';
 
 async function handleSubmit(event) {
   event.preventDefault();
   try {
-    const { message, token } = await login(formValues(event.currentTarget));
-    saveSession(token);
+    const { message } = await login(formValues(event.currentTarget));
     alert(message);
-    navigate(ROUTES.dashboard);
+    window.location.replace(ROUTES.dashboard);
   } catch (error) {
     alert(describeError(error));
   }
 }
 
 export default function LoginPage() {
+  useEffect(() => {
+    let active = true;
+    getUser().then((user) => {
+      if (active && user) window.location.replace(ROUTES.dashboard);
+    });
+    return () => { active = false; };
+  }, []);
+
   return (
     <>
       <BreadcrumbHeader page="Login" />

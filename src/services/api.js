@@ -1,5 +1,3 @@
-import { getToken } from './session.js';
-
 export class ApiError extends Error {}
 
 /** Mensaje listo para mostrar al usuario. */
@@ -8,14 +6,12 @@ export const describeError = (error) =>
 
 async function request(path, { method = 'GET', json, body } = {}) {
   const headers = {};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (json !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(json);
   }
 
-  const response = await fetch(path, { method, headers, body });
+  const response = await fetch(path, { method, headers, body, credentials: 'same-origin' });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new ApiError(data.error || `Request failed (${response.status})`);
@@ -29,6 +25,13 @@ const post = (path, json) => requestJson(path, { method: 'POST', json });
 // Auth y contacto
 export const login = (credentials) => post('/api/login', credentials);
 export const register = (data) => post('/api/register', data);
+export const logout = () => post('/api/logout');
+export const fetchCurrentUser = async () => {
+  const response = await request('/api/me').catch(() => null);
+  if (!response) return null;
+  const { user } = await response.json();
+  return { ...user, isAdmin: Boolean(user.isAdmin) };
+};
 export const sendContact = (data) => post('/api/contact', data);
 
 // Productos (create/update/delete envían FormData por la imagen)
@@ -42,14 +45,19 @@ export const deleteProduct = (id) => {
 
 // Compras
 export const createPurchase = (order) => post('/api/purchases', order);
-export const getPurchases = async (idCustomer) =>
-  (await requestJson(`/api/purchases?id_customer=${idCustomer}`)).purchases;
-export const getLatestPurchaseId = async (idCustomer) =>
-  (await requestJson(`/api/purchases/latest?id_customer=${idCustomer}`)).id_purchase;
+export const getPurchases = async () => (await requestJson('/api/purchases')).purchases;
+export const getPurchaseById = async (id) => (await requestJson(`/api/purchases/${id}`)).purchase;
+export const cancelPurchase = (id) => requestJson(`/api/purchases/${id}`, { method: 'DELETE' });
+export const getPendingPurchases = async () =>
+  (await requestJson('/api/admin/purchases')).purchases;
+export const updatePurchaseStatus = (id, estado) =>
+  requestJson(`/api/admin/purchases/${id}`, { method: 'PATCH', json: { estado } });
+export const getLatestPurchaseId = async () =>
+  (await requestJson('/api/purchases/latest')).id_purchase;
 
 /** Descarga la factura en PDF de una compra. */
-export async function downloadInvoice(purchaseId, idCustomer) {
-  const response = await request(`/api/purchases/invoice?id=${purchaseId}&id_customer=${idCustomer}`);
+export async function downloadInvoice(purchaseId) {
+  const response = await request(`/api/purchases/invoice?id=${purchaseId}`);
   const blobUrl = URL.createObjectURL(await response.blob());
   const link = Object.assign(document.createElement('a'), { href: blobUrl, download: `invoice_${purchaseId}.pdf` });
   document.body.appendChild(link);
