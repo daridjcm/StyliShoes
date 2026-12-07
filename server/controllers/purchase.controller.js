@@ -1,7 +1,8 @@
-import { HttpError, json } from "../lib/http.js";
+import { HttpError, getRequestContext, json } from "../lib/http.js";
 import { requireAdmin, requireUser } from "../lib/auth.js";
 import { InvalidPurchaseError, PurchaseRepository } from "../repositories/PurchaseRepo.ts";
 import { buildInvoicePdf } from "../services/invoice.service.js";
+import { recordAudit } from "../services/audit.service.js";
 
 function positiveId(value, message = "Invalid purchase ID") {
   const id = Number(value);
@@ -10,7 +11,7 @@ function positiveId(value, message = "Invalid purchase ID") {
 }
 
 export async function createPurchase(req) {
-  const user = requireUser(req);
+  const user = await requireUser(req);
   let body;
   try {
     body = await req.json();
@@ -45,27 +46,27 @@ export async function createPurchase(req) {
 }
 
 export async function getPurchases(req) {
-  const user = requireUser(req);
+  const user = await requireUser(req);
   const purchases = await PurchaseRepository.listByCustomer(user.id);
   return json({ purchases });
 }
 
 export async function getLatestPurchaseId(req) {
-  const user = requireUser(req);
+  const user = await requireUser(req);
   const id_purchase = await PurchaseRepository.latestIdByCustomer(user.id);
   if (id_purchase === null) throw new HttpError(404, "No purchases");
   return json({ id_purchase });
 }
 
 export async function getPurchaseById(req, _url, id) {
-  const user = requireUser(req);
+  const user = await requireUser(req);
   const purchase = await PurchaseRepository.findForCustomer(positiveId(id), user.id);
   if (!purchase) throw new HttpError(404, "Purchase not found");
   return json({ purchase });
 }
 
 export async function getInvoicePDF(req, url) {
-  const user = requireUser(req);
+  const user = await requireUser(req);
   const idPurchase = positiveId(url.searchParams.get("id"));
 
   const purchase = await PurchaseRepository.findForCustomer(idPurchase, user.id);
@@ -80,7 +81,7 @@ export async function getInvoicePDF(req, url) {
 }
 
 export async function cancelPurchase(req, _url, id) {
-  const user = requireUser(req);
+  const user = await requireUser(req);
   const updated = await PurchaseRepository.updatePendingStatus(positiveId(id), user.id, "cancelado");
   if (!updated) {
     const purchase = await PurchaseRepository.findStatusById(Number(id));
@@ -91,13 +92,13 @@ export async function cancelPurchase(req, _url, id) {
 }
 
 export async function getPendingPurchases(req) {
-  requireAdmin(req);
+  await requireAdmin(req);
   const purchases = await PurchaseRepository.listPending();
   return json({ purchases });
 }
 
 export async function updatePurchaseStatus(req, _url, id) {
-  requireAdmin(req);
+  const admin = await requireAdmin(req);
   let body;
   try {
     body = await req.json();
@@ -114,5 +115,6 @@ export async function updatePurchaseStatus(req, _url, id) {
     if (!(await PurchaseRepository.findStatusById(purchaseId))) throw new HttpError(404, "Purchase not found");
     throw new HttpError(409, "Only pending purchases can be updated");
   }
+  await recordAudit({ userId: admin.id, action: "purchase.status", entity: "purchase", entityId: purchaseId, ip: getRequestContext(req).ip });
   return json({ message: "Purchase status updated successfully", estado: body.estado });
 }

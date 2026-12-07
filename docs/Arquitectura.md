@@ -18,7 +18,7 @@ Todas las respuestas pasan por `addSecurityHeaders` en `server.js`, que agrega l
 - **Cliente:** React 19, Vite 6, HTML y CSS.
 - **Servidor:** Bun, JavaScript y TypeScript.
 - **Persistencia:** MariaDB con `mysql2` (consultas preparadas con `execute`).
-- **Autenticación:** JWT firmado con HS256 y contraseñas con argon2 (`Bun.password`).
+- **Autenticación:** sesión en cookie `HttpOnly` con un JWT firmado con HS256; contraseñas con argon2 (`Bun.password`).
 - **Facturación:** `jspdf` con `jspdf-autotable`.
 
 ## Servidor (`server/`)
@@ -41,8 +41,9 @@ Los controladores lanzan `HttpError(status, mensaje)` para errores esperados. La
 
 ### Autenticación y autorización
 
-- `requireUser(req)` valida el token `Bearer` y devuelve `{ id, isAdmin }`.
-- `requireAdmin(req)` exige además que `type === 1`.
+- `requireUser(req)` lee la cookie `session`, verifica la firma y consulta la base de datos. Devuelve `{ id, username, email, isAdmin }`.
+- `requireAdmin(req)` exige además `isAdmin`.
+- Como el rol y la versión de sesión se leen de la base de datos en cada petición, cerrar sesión o quitar el rol de administrador surte efecto de inmediato.
 - El acceso a pedidos individuales se verifica en el repositorio con `id_customer = ?`, por lo que un cliente nunca recibe pedidos ajenos.
 
 ### Flujo de una compra
@@ -59,7 +60,18 @@ Los controladores lanzan `HttpError(status, mensaje)` para errores esperados. La
 
 ### Imágenes de productos
 
-`image.service.js` valida tamaño (5 MB) y firma binaria del archivo, y guarda la imagen como `src/images/product_<id>.<ext>`. La ruta pública queda registrada en `products.image_url`.
+`image.service.js` valida tamaño (5 MB) y firma binaria del archivo, y guarda la imagen como `uploads/product_<id>.<ext>`, fuera de `src/`. La ruta pública (`/uploads/…`) queda en `products.image_url`. Las imágenes incluidas con el proyecto siguen en `src/images/`.
+
+### Middleware de seguridad (`server.js`)
+
+- Comprueba el origen de las peticiones que escriben (protección CSRF).
+- Agrega cabeceras a cada respuesta: CSP, `X-Frame-Options`, COOP/CORP, `Cache-Control: no-store` en la API y HSTS cuando la conexión es HTTPS.
+- Limita el tamaño de las peticiones a 6 MB (`maxRequestBodySize`); las de autenticación, a 16 KB.
+- Determina la IP del cliente y si la conexión es segura, para los límites de intentos y las cookies.
+
+### Auditoría
+
+`audit.service.js` registra las acciones de administrador en la tabla `audit_log`.
 
 ## Cliente (`src/`)
 
@@ -71,7 +83,7 @@ Los controladores lanzan `HttpError(status, mensaje)` para errores esperados. La
 | `components/` | Componentes reutilizables: `Layout`, `ProductCard`, `CartModal`, `FormFields`, `PurchaseHistory` y `AdminDashboard`. |
 | `hooks/useCart.js` | Carrito. Guarda solo los ids de producto en `localStorage` (`cartItems`); los datos se toman del catálogo. |
 | `services/api.js` | Cliente HTTP. Agrega el token y convierte los errores de la API en mensajes legibles. |
-| `services/session.js` | Guarda el token en `sessionStorage` y decodifica el usuario (`getUser`). |
+| `services/session.js` | Consulta el usuario de la sesión (`GET /api/me`). El token vive en la cookie `HttpOnly` y JavaScript no puede leerlo. |
 | `data/countries.js` | Lista de países para formularios. |
 
 El enrutamiento es propio, sin librería: `App.jsx` elige la página a partir de la URL y `navigate` usa `window.location.assign`. El Dashboard decide qué vista mostrar según el rol del token (`isAdmin`); la autorización real siempre la aplica el servidor.

@@ -2,19 +2,27 @@ import { join, resolve, sep } from "path";
 import * as auth from "./server/controllers/auth.controller.js";
 import * as products from "./server/controllers/product.controller.js";
 import * as purchases from "./server/controllers/purchase.controller.js";
-import { safely } from "./server/lib/http.js";
-import { DIST_DIR, IMAGES_DIR, IMAGES_URL } from "./server/lib/paths.js";
+import { getJwtSecret, TRUST_PROXY } from "./server/lib/config.js";
+import { safely, setRequestContext, json } from "./server/lib/http.js";
+import { DIST_DIR, IMAGES_DIR, IMAGES_URL, UPLOADS_DIR, UPLOADS_URL } from "./server/lib/paths.js";
 
-const PORT = 3000;
-const port = Number(process.env.PORT ?? PORT);
+const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("PORT must be an integer between 1 and 65535");
 }
+// Falla al arrancar si JWT_SECRET falta o es demasiado corto (SEC-13).
+getJwtSecret();
+
+// Imagen de 5 MB más la sobrecarga multipart. Ninguna petición puede ser mayor.
+const MAX_BODY_BYTES = 6 * 1024 * 1024;
+const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 const apiRoutes = {
   "POST /api/register": auth.registerUser,
   "POST /api/login": auth.loginUser,
+  "POST /api/logout": auth.logoutUser,
+  "GET /api/me": auth.currentUser,
 
   "GET /api/products": products.getProducts,
   "POST /api/products": products.createProduct,
@@ -28,6 +36,13 @@ const apiRoutes = {
   "GET /api/admin/pedidos": purchases.getPendingPurchases,
   "GET /api/admin/purchases": purchases.getPendingPurchases,
 };
+
+/** Rutas con identificador en la URL. */
+const idRoutes = [
+  { method: "GET", pattern: /^\/api\/purchases\/(\d+)$/, handler: purchases.getPurchaseById },
+  { method: "DELETE", pattern: /^\/api\/purchases\/(\d+)$/, handler: purchases.cancelPurchase },
+  { method: "PATCH", pattern: /^\/api\/admin\/(?:pedidos|purchases)\/(\d+)$/, handler: purchases.updatePurchaseStatus },
+];
 
 /** Sirve únicamente archivos descendientes de `baseDir`, también ante rutas codificadas. */
 async function serveStatic(baseDir, relativePath) {
@@ -45,95 +60,111 @@ async function serveStatic(baseDir, relativePath) {
   return (await file.exists()) ? new Response(file) : null;
 }
 
-function addSecurityHeaders(response, isHttps) {
-  const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", [
-    "default-src 'self'",
-    "base-uri 'self'",
-    "object-src 'none'",
-    "frame-ancestors 'none'",
-    "form-action 'self'",
-    "script-src 'self' https://kit.fontawesome.com",
-    "style-src 'self' 'unsafe-inline' https://ka-f.fontawesome.com",
-    "font-src 'self' https://ka-f.fontawesome.com data:",
-    "img-src 'self' data:",
-    "connect-src 'self' https://ka-f.fontawesome.com",
-  ].join("; "));
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("X-Frame-Options", "DENY");
-  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  if (isHttps) headers.set("Strict-Transport-Security", "max-age=31536000");
+/** IP del cliente. Con proxy de confianza se usa la última entrada de X-Forwarded-For (la que añadió el proxy). */
+function clientIp(req, server) {
+  if (TRUST_PROXY) {
+    const forwarded = req.headers.get("x-forwarded-for");
+    if (forwarded) return forwarded.split(",").pop().trim();
+  }
+  return server.requestIP(req)?.address ?? "unknown";
+}
 
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+/** true si el cliente llegó por HTTPS (directo o mediante proxy de confianza). */
+function isSecureRequest(req, url) {
+  if (TRUST_PROXY) return req.headers.get("x-forwarded-proto") === "https";
+  return url.protocol === "https:";
+}
+
+/** Protección CSRF: si el navegador envía Origin, debe coincidir con el host actual. */
+function originAllowed(req, secure) {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  return origin === `${secure ? "https" : "http"}://${req.headers.get("host")}`;
+}
+
+function securityHeaders(pathname, secure) {
+  const headers = {
+    "Content-Security-Policy": [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self' data:",
+      "img-src 'self' data:",
+      "connect-src 'self'",
+    ].join("; "),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+  };
+  if (secure) headers["Strict-Transport-Security"] = "max-age=31536000";
+  // Las respuestas de la API contienen datos personales y facturas: no se guardan en caché.
+  if (pathname.startsWith("/api/")) headers["Cache-Control"] = "no-store";
+  return headers;
+}
+
+function withHeaders(response, headers) {
+  const merged = new Headers(response.headers);
+  for (const [name, value] of Object.entries(headers)) merged.set(name, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
+}
+
+async function route(req, url) {
+  const { pathname } = url;
+  const key = `${req.method} ${pathname}`;
+
+  const handler = apiRoutes[key];
+  if (handler) return safely(key, () => handler(req, url));
+
+  for (const { method, pattern, handler: idHandler } of idRoutes) {
+    const match = pathname.match(pattern);
+    if (req.method === method && match) {
+      return safely(`${method} ${pathname}`, () => idHandler(req, url, match[1]));
+    }
+  }
+
+  if (pathname.startsWith("/api/")) return json({ error: "API route not found" }, 404);
+
+  if (pathname.startsWith(`${IMAGES_URL}/`)) {
+    const file = await serveStatic(IMAGES_DIR, pathname.slice(IMAGES_URL.length));
+    if (file) return file;
+  }
+  if (pathname.startsWith(`${UPLOADS_URL}/`)) {
+    const file = await serveStatic(UPLOADS_DIR, pathname.slice(UPLOADS_URL.length));
+    if (file) return file;
+  }
+  if (pathname.startsWith("/assets/")) {
+    const file = await serveStatic(DIST_DIR, pathname.slice(1));
+    if (file) return file;
+  }
+
+  // Cualquier otra ruta es del frontend (SPA): se resuelve en el navegador.
+  const index = Bun.file(join(DIST_DIR, "index.html"));
+  if (await index.exists()) {
+    return new Response(index, { headers: { "Content-Type": "text/html" } });
+  }
+  return new Response("Frontend not built. Run `bun run build` first.", { status: 503 });
 }
 
 Bun.serve({
   port,
   hostname: host,
-  async fetch(req) {
+  maxRequestBodySize: MAX_BODY_BYTES,
+  async fetch(req, server) {
     const url = new URL(req.url);
-    const { pathname } = url;
+    const secure = isSecureRequest(req, url);
+    setRequestContext(req, { ip: clientIp(req, server), secure });
 
-    const handler = apiRoutes[`${req.method} ${pathname}`];
-    if (handler) {
-      return addSecurityHeaders(await safely(`${req.method} ${pathname}`, () => handler(req, url)), url.protocol === "https:");
+    if (UNSAFE_METHODS.has(req.method) && url.pathname.startsWith("/api/") && !originAllowed(req, secure)) {
+      return withHeaders(json({ error: "Cross-origin request blocked" }, 403), securityHeaders(url.pathname, secure));
     }
-
-    const purchaseMatch = pathname.match(/^\/api\/purchases\/(\d+)$/);
-    if (req.method === "GET" && purchaseMatch) {
-      return addSecurityHeaders(
-        await safely("GET /api/purchases/:id", () => purchases.getPurchaseById(req, url, purchaseMatch[1])),
-        url.protocol === "https:",
-      );
-    }
-
-    if (req.method === "DELETE" && purchaseMatch) {
-      return addSecurityHeaders(
-        await safely("DELETE /api/purchases/:id", () => purchases.cancelPurchase(req, url, purchaseMatch[1])),
-        url.protocol === "https:",
-      );
-    }
-
-    const adminPurchaseMatch = pathname.match(/^\/api\/admin\/(?:pedidos|purchases)\/(\d+)$/);
-    if (req.method === "PATCH" && adminPurchaseMatch) {
-      return addSecurityHeaders(
-        await safely("PATCH /api/admin/pedidos/:id", () => purchases.updatePurchaseStatus(req, url, adminPurchaseMatch[1])),
-        url.protocol === "https:",
-      );
-    }
-
-    if (pathname.startsWith("/api/")) {
-      return addSecurityHeaders(Response.json({ error: "API route not found" }, { status: 404 }), url.protocol === "https:");
-    }
-
-    if (pathname.startsWith(`${IMAGES_URL}/`)) {
-      const image = await serveStatic(IMAGES_DIR, pathname.slice(IMAGES_URL.length));
-      if (image) return addSecurityHeaders(image, url.protocol === "https:");
-    }
-
-    if (pathname.startsWith("/assets/")) {
-      const asset = await serveStatic(DIST_DIR, pathname.slice(1));
-      if (asset) return addSecurityHeaders(asset, url.protocol === "https:");
-    }
-
-    // Cualquier otra ruta es del frontend (SPA): se resuelve en el navegador.
-    const index = Bun.file(join(DIST_DIR, "index.html"));
-    if (await index.exists()) {
-      return addSecurityHeaders(
-        new Response(index, { headers: { "Content-Type": "text/html" } }),
-        url.protocol === "https:",
-      );
-    }
-
-    return addSecurityHeaders(
-      new Response("Frontend not built. Run `bun run build` first.", { status: 503 }),
-      url.protocol === "https:",
-    );
+    return withHeaders(await route(req, url), securityHeaders(url.pathname, secure));
   },
 });
 

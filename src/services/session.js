@@ -1,21 +1,13 @@
-import { jwtDecode } from 'jwt-decode';
+import { fetchCurrentUser } from './api.js';
 
-const TOKEN_KEY = 'token';
-
-export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
-export const saveSession = (token) => sessionStorage.setItem(TOKEN_KEY, token);
-export const clearSession = () => sessionStorage.removeItem(TOKEN_KEY);
-
-/** Usuario autenticado a partir del JWT guardado, o null si no hay sesión válida. */
-export function getUser() {
-  const token = getToken();
-  if (!token) return null;
-
+/**
+ * La sesión vive en una cookie HttpOnly que el navegador envía sola.
+ * JavaScript no tiene acceso al token: aquí solo se consulta quién está logueado.
+ */
+export async function getUser() {
   try {
-    const { id, username, email, type } = jwtDecode(token);
-    return { id, username: username || email || 'User', isAdmin: type === 1 };
+    return await fetchCurrentUser();
   } catch {
-    clearSession();
     return null;
   }
 }

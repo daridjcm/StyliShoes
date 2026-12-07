@@ -1,31 +1,52 @@
 import jwt from "jsonwebtoken";
 import { HttpError } from "./http.js";
+import { getJwtSecret, SESSION_COOKIE } from "./config.js";
+import { UserRepository } from "../repositories/UserRepo.ts";
 
-function getSecret() {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) throw new Error("JWT_SECRET must be configured");
-  return secret;
-}
+const UNAUTHORIZED = "Invalid or expired authentication token";
 
-export function requireUser(req) {
-  const authorization = req.headers.get("authorization") ?? "";
-  const match = authorization.match(/^Bearer\s+(.+)$/i);
-  if (!match) throw new HttpError(401, "Authentication required");
-
-  const secret = getSecret();
-  try {
-    const payload = jwt.verify(match[1], secret);
-    if (!payload || typeof payload !== "object" || !Number.isSafeInteger(payload.id)) {
-      throw new Error("Invalid token payload");
-    }
-    return { id: payload.id, isAdmin: payload.type === 1 };
-  } catch {
-    throw new HttpError(401, "Invalid or expired authentication token");
+/** Lee el token de la cookie de sesión (HttpOnly: JavaScript no puede leerlo). */
+export function readSessionToken(req) {
+  const cookies = req.headers.get("cookie") ?? "";
+  for (const part of cookies.split(";")) {
+    const [name, ...value] = part.trim().split("=");
+    if (name === SESSION_COOKIE) return value.join("=") || null;
   }
+  return null;
 }
 
-export function requireAdmin(req) {
-  const user = requireUser(req);
+/**
+ * Valida la sesión contra la base de datos en cada petición: el token debe
+ * estar firmado, no vencido y su versión debe coincidir con `token_version`.
+ * Así un cierre de sesión o la retirada del rol admin surten efecto de inmediato.
+ */
+export async function requireUser(req) {
+  const token = readSessionToken(req);
+  if (!token) throw new HttpError(401, "Authentication required");
+
+  let payload;
+  try {
+    payload = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] });
+  } catch {
+    throw new HttpError(401, UNAUTHORIZED);
+  }
+  if (!Number.isSafeInteger(payload?.id) || !Number.isSafeInteger(payload?.v)) {
+    throw new HttpError(401, UNAUTHORIZED);
+  }
+
+  const user = await UserRepository.findById(payload.id);
+  if (!user || Number(user.token_version) !== payload.v) throw new HttpError(401, UNAUTHORIZED);
+
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    isAdmin: Number(user.admin) === 1,
+  };
+}
+
+export async function requireAdmin(req) {
+  const user = await requireUser(req);
   if (!user.isAdmin) throw new HttpError(403, "Administrator access required");
   return user;
 }

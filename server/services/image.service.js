@@ -1,6 +1,7 @@
 import { join } from "path";
+import { mkdir, rm } from "fs/promises";
 import { HttpError } from "../lib/http.js";
-import { IMAGES_DIR, IMAGES_URL } from "../lib/paths.js";
+import { UPLOADS_DIR, UPLOADS_URL } from "../lib/paths.js";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const IMAGE_EXTENSIONS = {
@@ -9,6 +10,7 @@ const IMAGE_EXTENSIONS = {
   "image/gif": "gif",
   "image/webp": "webp",
 };
+const UPLOADED_NAME = /^product_\d+\.(jpg|png|gif|webp)$/;
 
 /**
  * Devuelve el archivo si es una imagen válida, null si el formulario no trae
@@ -31,10 +33,22 @@ export async function pickImage(file) {
   return file;
 }
 
-/** Guarda la imagen como product_<id>.<ext> y devuelve la URL pública. */
+/** Guarda la imagen como product_<id>.<ext> en `uploads/` y devuelve su URL pública. */
 export async function saveProductImage(productId, file) {
   const extension = IMAGE_EXTENSIONS[file.type];
   const fileName = `product_${productId}.${extension}`;
-  await Bun.write(join(IMAGES_DIR, fileName), file);
-  return `${IMAGES_URL}/${fileName}`;
+  await mkdir(UPLOADS_DIR, { recursive: true });
+  await Bun.write(join(UPLOADS_DIR, fileName), file);
+  return `${UPLOADS_URL}/${fileName}`;
+}
+
+/**
+ * Elimina una imagen subida por el panel. Solo borra archivos con el nombre
+ * generado por el servidor dentro de `uploads/`; nunca toca `src/images`.
+ */
+export async function removeUploadedImage(imageUrl) {
+  if (!imageUrl?.startsWith(`${UPLOADS_URL}/`)) return;
+  const fileName = imageUrl.slice(UPLOADS_URL.length + 1);
+  if (!UPLOADED_NAME.test(fileName)) return;
+  await rm(join(UPLOADS_DIR, fileName), { force: true });
 }

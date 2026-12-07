@@ -1,5 +1,3 @@
-import { getToken } from './session.js';
-
 export class ApiError extends Error {}
 
 /** Mensaje listo para mostrar al usuario. */
@@ -8,14 +6,12 @@ export const describeError = (error) =>
 
 async function request(path, { method = 'GET', json, body } = {}) {
   const headers = {};
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (json !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(json);
   }
 
-  const response = await fetch(path, { method, headers, body });
+  const response = await fetch(path, { method, headers, body, credentials: 'same-origin' });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new ApiError(data.error || `Request failed (${response.status})`);
@@ -29,6 +25,13 @@ const post = (path, json) => requestJson(path, { method: 'POST', json });
 // Auth y contacto
 export const login = (credentials) => post('/api/login', credentials);
 export const register = (data) => post('/api/register', data);
+export const logout = () => post('/api/logout');
+export const fetchCurrentUser = async () => {
+  const response = await request('/api/me').catch(() => null);
+  if (!response) return null;
+  const { user } = await response.json();
+  return { ...user, isAdmin: Boolean(user.isAdmin) };
+};
 export const sendContact = (data) => post('/api/contact', data);
 
 // Productos (create/update/delete envían FormData por la imagen)
