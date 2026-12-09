@@ -83,6 +83,10 @@ Explora el catálogo de productos, navega por la tienda utilizando el menú prin
 ## 📁 Estructura del proyecto
 ```
 └── 📁StyliShoes
+    └── 📁database
+        └── 📁migrations
+            ├── 20261205_security.sql
+        ├── schema.sql
     └── 📁docs
         └── 📁images
             └── 📁website
@@ -114,39 +118,70 @@ Explora el catálogo de productos, navega por la tienda utilizando el menú prin
         ├── Instalación.md
         ├── Introducción.md
         ├── Requisitos.md
+        ├── Seguridad.md
     └── 📁server
         └── 📁controllers
             ├── auth.controller.js
             ├── product.controller.js
             ├── purchase.controller.js
         └── 📁lib
+            ├── auth.js
+            ├── config.js
             ├── http.js
+            ├── password-policy.js
             ├── paths.js
+            ├── rate-limit.js
         └── 📁models
             ├── Product.ts
             ├── Purchase.ts
             ├── User.ts
         └── 📁repositories
+            ├── AuditRepo.ts
             ├── ProductRepo.ts
             ├── PurchaseRepo.ts
             ├── UserRepo.ts
         └── 📁services
+            ├── audit.service.js
             ├── auth.service.js
             ├── image.service.js
             ├── invoice.service.js
         ├── database.ts
     └── 📁src
         └── 📁components
+            ├── AdminDashboard.jsx
+            ├── CartModal.jsx
+            ├── FormFields.jsx
+            ├── Layout.jsx
+            ├── ProductCard.jsx
+            ├── PurchaseHistory.jsx
         └── 📁data
+            ├── countries.js
         └── 📁hooks
+            ├── useCart.js
         └── 📁images
             └── 📁logo
+                ├── stylishoes-imagotype.png
+                ├── stylishoes-imagotype.svg
+                ├── stylishoes-isotype.png
+                ├── stylishoes-isotype.svg
         └── 📁pages
+            ├── About.jsx
+            ├── Contact.jsx
+            ├── Dashboard.jsx
+            ├── Home.jsx
+            ├── Login.jsx
+            ├── Products.jsx
+            ├── Register.jsx
+            ├── Terms.jsx
         └── 📁services
+            ├── api.js
+            ├── session.js
         ├── App.jsx
         ├── main.jsx
         ├── routes.js
         ├── styles.css
+    └── 📁uploads
+        ├── [product_id].jpg
     ├── .env.example
     ├── .gitignore
     ├── bun.lock

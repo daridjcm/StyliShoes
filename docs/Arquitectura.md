@@ -89,6 +89,7 @@ Los controladores lanzan `HttpError(status, mensaje)` para errores esperados. La
 El enrutamiento es propio, sin librería: `App.jsx` elige la página a partir de la URL y `navigate` usa `window.location.assign`. El Dashboard decide qué vista mostrar según el rol del token (`isAdmin`); la autorización real siempre la aplica el servidor.
 
 ## Diseño de la base de datos
+![Diagrama de base de datos](./images/diagramaDB.png)
 
 Esquema completo en [`database/schema.sql`](../database/schema.sql).
 
@@ -99,6 +100,7 @@ Esquema completo en [`database/schema.sql`](../database/schema.sql).
 | `products` | Catálogo. Pertenece a una categoría (`id_category`). `price` es `DECIMAL(10, 2)`. |
 | `purchases` | Encabezado de pedido: cliente, total, fecha y `status` (`pendiente`, `aceptado`, `declinado`, `cancelado`). |
 | `purchase_details` | Líneas del pedido: producto, cantidad y `unit_price` congelado. Se borra en cascada al borrar el pedido. |
+| `audit_log` | Auditoría de acciones de administrador: usuario, acción, tabla y fila afectada. |    
 
 Relaciones: `products → categories`, `purchases → users` y `purchase_details → purchases` (cascada) y `purchase_details → products`. Un producto que aparece en una factura no se puede borrar (`409`).
 
