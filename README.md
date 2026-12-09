@@ -27,25 +27,7 @@ Su objetivo es facilitar la navegación entre productos y brindar una experienci
 
 
 ## 🚀 Instalación
-
-1. Clona el repositorio.
-
-```bash
-git clone https://github.com/daridjcm/StyliShoes.git
-```
-
-2. Ingresa al proyecto.
-
-```bash
-cd StyliShoes
-```
-
-3. Instala dependencias y ejecuta la aplicación React en desarrollo.
-```bash
-bun install
-bun run dev
-```
-La interfaz estará disponible en `http://localhost:5173`. Para generar y servir la versión de producción, utiliza `bun run start`.
+Toda la información necesaria para instalar y ejecutar el proyecto se encuentra en el archivo [Instalación.md](./docs/Instalación.md).
 
 
 ## 💻 Uso
