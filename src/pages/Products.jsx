@@ -31,15 +31,17 @@ export default function ProductsPage() {
 
   async function checkout() {
     if (!cart.count) return alert('Your cart is already empty.');
+    if (cart.items.some((item) => !item.size)) return alert('Choose a size for every item in your cart.');
 
     const user = await requireUser('Please log in to complete your purchase. Your cart items will be saved!');
     if (!user || !confirm(`Proceed to checkout with ${cart.count} item(s)?`)) return;
 
     try {
       const { message, id_purchase } = await createPurchase({
-        items: cart.items.map(({ product }) => ({
+        items: cart.items.map(({ product, size, quantity }) => ({
           id_product: product.id,
-          quantity: 1,
+          size,
+          quantity,
         }))
       });
       setLastPurchaseId(id_purchase);
@@ -86,6 +88,8 @@ export default function ProductsPage() {
           total={cart.total}
           onClose={closeCart}
           onRemove={cart.remove}
+          onSizeChange={cart.updateSize}
+          onQuantityChange={cart.updateQuantity}
           onCheckout={checkout}
           onInvoice={invoice}
         />

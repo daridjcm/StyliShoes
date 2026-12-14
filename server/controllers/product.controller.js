@@ -4,14 +4,15 @@ import { ProductRepository } from "../repositories/ProductRepo.ts";
 import { pickImage, removeUploadedImage, saveProductImage } from "../services/image.service.js";
 import { recordAudit } from "../services/audit.service.js";
 
-const SIZE_FORMAT = /^\d+(,\d+)*$/;
+const SINGLE_SIZE_FORMAT = /^\d+$/;
 const PRICE_FORMAT = /^\d{1,8}(?:\.\d{1,2})?$/;
 const MAX_PRICE = 99_999_999.99;
+const MAX_STOCK = 4_294_967_295;
 
 function validateProduct(data, { partial = false } = {}) {
-  const required = ["name", "category", "description", "size", "price"];
-  if (!partial && required.some((field) => typeof data[field] !== "string" || !data[field].trim())) {
-    throw new HttpError(400, "Product name, category, description, size and price are required");
+  const requiredTextFields = ["name", "category", "description", "price"];
+  if (!partial && requiredTextFields.some((field) => typeof data[field] !== "string" || !data[field].trim())) {
+    throw new HttpError(400, "Product name, category, description and price are required");
   }
   if (data.name != null && (typeof data.name !== "string" || !data.name.trim() || data.name.length > 255)) {
     throw new HttpError(400, "Invalid product name");
@@ -22,8 +23,33 @@ function validateProduct(data, { partial = false } = {}) {
   if (data.description != null && (typeof data.description !== "string" || data.description.length > 60000)) {
     throw new HttpError(400, "Invalid product description");
   }
-  if (data.size != null && (typeof data.size !== "string" || data.size.length > 255 || !SIZE_FORMAT.test(data.size))) {
-    throw new HttpError(400, "Invalid product size");
+  if (data.sizes != null) {
+    if (!Array.isArray(data.sizes) || data.sizes.length > 100) {
+      throw new HttpError(400, "Invalid product sizes");
+    }
+    const seen = new Set();
+    for (const item of data.sizes) {
+      const hasStock = Object.hasOwn(item ?? {}, "stock");
+      if (
+        !item ||
+        typeof item.size !== "string" ||
+        item.size.length > 255 ||
+        !SINGLE_SIZE_FORMAT.test(item.size) ||
+        (!partial && !hasStock) ||
+        (hasStock && (
+          !Number.isSafeInteger(item.stock) ||
+          item.stock < 0 ||
+          item.stock > MAX_STOCK
+        )) ||
+        seen.has(item.size)
+      ) {
+        throw new HttpError(400, "Each size must be unique and have a valid non-negative stock when provided");
+      }
+      seen.add(item.size);
+    }
+  }
+  if (!partial && (!Array.isArray(data.sizes) || data.sizes.length === 0)) {
+    throw new HttpError(400, "At least one product size is required");
   }
   if (data.price != null) {
     const price = Number(data.price);
@@ -41,12 +67,22 @@ function productId(value) {
 
 async function readProductForm(req) {
   const form = await req.formData();
+  const sizesText = form.get("sizes");
+  let sizes;
+  if (sizesText !== null) {
+    if (typeof sizesText !== "string") throw new HttpError(400, "Invalid product sizes");
+    try {
+      sizes = JSON.parse(sizesText);
+    } catch {
+      throw new HttpError(400, "Invalid product sizes");
+    }
+  }
   return {
     id: form.get("id"),
     name: form.get("name"),
     category: form.get("category"),
     description: form.get("description"),
-    size: form.get("size"),
+    sizes,
     price: form.get("price"),
     image: await pickImage(form.get("image")),
   };

@@ -50,9 +50,11 @@ FLUSH PRIVILEGES;
 
 ```bash
 sudo mariadb stylishoes < database/migrations/20261205_security.sql
+sudo mariadb stylishoes < database/migrations/20261214_product_sizes.sql
+sudo mariadb stylishoes < database/migrations/20261214_contact_messages.sql
 ```
 
-La migración agrega `users.token_version` y la tabla `audit_log`. Verifique además en `schema.sql` que `products.price` sea `DECIMAL(10, 2)` y que exista `purchase_details`.
+La primera migración agrega `users.token_version` y `audit_log`. La segunda mueve las tallas de productos a `product_sizes`, con stock inicial en cero, añade la talla opcional a los detalles de compra antiguos y elimina `products.size` y `products.stock`. La tercera crea `contact_messages`. Cargue el stock por talla desde el panel de administración.
 
 ## 4. Ejecutar
 
@@ -63,7 +65,18 @@ La migración agrega `users.token_version` y la tabla `audit_log`. Verifique ade
 | `bun run dev:lan` | Solo interfaz, visible en la red local | IP del equipo, puerto `5173` |
 | `bun run start` | Compila y sirve todo | `http://127.0.0.1:3000` |
 
-## 5. Producción
+## 5. Pruebas
+
+Las pruebas de integración usan exclusivamente `stylishoes_test`; el preload de Bun rechaza ejecutar pruebas si `DB_DATABASE` apunta a otra base. Asegúrese de que MariaDB esté ejecutándose y prepare la base con el esquema actual:
+
+```bash
+sed 's/stylishoes/stylishoes_test/g' database/schema.sql | mariadb
+DB_DATABASE=stylishoes_test bun test
+```
+
+Configure `DB_USER`, `DB_PASSWORD` y `DB_HOST` para que tengan acceso a esa base de pruebas.
+
+## 6. Producción
 
 - Ponga un proxy con HTTPS (Nginx, Caddy) delante del servidor y active `TRUST_PROXY=true`.
 - El proxy debe enviar `X-Forwarded-For` y `X-Forwarded-Proto`.

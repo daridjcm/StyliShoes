@@ -13,8 +13,6 @@ StyliShoes es una tienda virtual de calzado creada para practicar front-end, bac
 
 **Fuera de alcance:** pasarela de pagos, verificación de correo, verificación en dos pasos y recuperación de contraseña.
 
-**Pendiente:** el formulario de contacto aún no tiene endpoint en el servidor.
-
 ## Tecnologías
 
 | Capa | Tecnología |

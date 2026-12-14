@@ -1,6 +1,10 @@
 import { HttpError, getRequestContext, json } from "../lib/http.js";
 import { requireAdmin, requireUser } from "../lib/auth.js";
-import { InvalidPurchaseError, PurchaseRepository } from "../repositories/PurchaseRepo.ts";
+import {
+  InsufficientStockError,
+  InvalidPurchaseError,
+  PurchaseRepository,
+} from "../repositories/PurchaseRepo.ts";
 import { buildInvoicePdf } from "../services/invoice.service.js";
 import { recordAudit } from "../services/audit.service.js";
 
@@ -27,11 +31,14 @@ export async function createPurchase(req) {
   const purchaseItems = [];
   for (const item of items) {
     const id_product = positiveId(item?.id_product, "Invalid product ID");
-    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) {
+    if (!Number.isSafeInteger(item?.quantity) || item.quantity < 1 || item.quantity > 100) {
       throw new HttpError(400, "Invalid product quantity");
     }
+    if (typeof item.size !== "string" || !/^\d{1,255}$/.test(item.size)) {
+      throw new HttpError(400, "A valid product size is required");
+    }
     totalQuantity += item.quantity;
-    purchaseItems.push({ id_product, quantity: item.quantity });
+    purchaseItems.push({ id_product, size: item.size, quantity: item.quantity });
   }
   if (totalQuantity > 100) throw new HttpError(400, "Order quantity exceeds the supported limit");
 
@@ -39,6 +46,7 @@ export async function createPurchase(req) {
   try {
     id_purchase = await PurchaseRepository.createWithItems(user.id, purchaseItems);
   } catch (error) {
+    if (error instanceof InsufficientStockError) throw new HttpError(409, error.message);
     if (error instanceof InvalidPurchaseError) throw new HttpError(400, error.message);
     throw error;
   }

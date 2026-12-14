@@ -15,7 +15,7 @@
 | Área | Control | ID |
 |---|---|---|
 | Sesión | JWT HS256 en cookie `HttpOnly; SameSite=Strict` (`Secure` en HTTPS), revocable | 03, 05, 13 |
-| Acceso | Límite de intentos, respuestas uniformes y política de contraseñas | 02, 04, 16 |
+| Acceso | Límite de intentos, respuestas uniformes y política de contraseñas; contacto limitado a 5 envíos por IP cada 15 minutos | 02, 04, 16 |
 | Peticiones | Comprobación de `Origin`; máximo 6 MB (16 KB en login y registro) | 03, 06 |
 | Cabeceras | CSP sin dominios externos, HSTS, COOP/CORP y API sin caché | 07, 14, 15 |
 | Imágenes | Validadas y guardadas en `uploads/` | 10 |

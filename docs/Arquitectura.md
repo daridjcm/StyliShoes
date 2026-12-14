@@ -34,10 +34,10 @@ Navegador ─► server.js ─┬─ /api/*        ─► controladores ─► s
 
 ## Flujo de compra
 
-1. Se validan líneas y cantidades.
-2. En una transacción se bloquean los productos y se calcula el total en centavos.
-3. Se guarda el pedido como `pendiente`, con el precio unitario de cada producto.
-4. Si algo falla, se revierte todo.
+1. Se validan líneas, tallas y cantidades.
+2. En una transacción se bloquea cada talla, se comprueba y descuenta su stock y se calcula el total en centavos.
+3. Se guarda el pedido como `pendiente`, con talla y precio unitario por línea.
+4. Si algo falla, se revierte todo. Cancelar o declinar un pedido pendiente devuelve el stock en esa misma transacción.
 
 La factura se genera en memoria al descargarla; no se guarda en el servidor.
 
@@ -50,8 +50,9 @@ La factura se genera en memoria al descargarla; no se guarda en el servidor.
 | `users` | Cuentas, hash de contraseña y rol |
 | `categories` | `men` y `women` |
 | `products` | Catálogo |
+| `product_sizes` | Tallas disponibles y stock por producto |
 | `purchases` | Pedidos y su estado |
-| `purchase_details` | Productos, cantidad y precio de cada pedido |
+| `purchase_details` | Productos, talla, cantidad y precio de cada pedido |
 | `audit_log` | Acciones del administrador |
 
 Esquema completo en [`schema.sql`](../database/schema.sql).

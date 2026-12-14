@@ -36,12 +36,20 @@ CREATE TABLE IF NOT EXISTS `products` (
   `name` varchar(255) NOT NULL,
   `description` text DEFAULT NULL,
   `price` decimal(10, 2) NOT NULL,
-  `stock` int(11) NOT NULL DEFAULT 0,
-  `size` varchar(255) DEFAULT NULL,
   `image_url` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   CONSTRAINT `fk_products_categories` FOREIGN KEY (`id_category`) REFERENCES `categories` (`id_category`)
 ) ENGINE = InnoDB AUTO_INCREMENT = 14 DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_uca1400_ai_ci;
+
+-- stylishhoes.product_sizes definition
+CREATE TABLE IF NOT EXISTS `product_sizes` (
+  `id_product` int(11) NOT NULL,
+  `size` varchar(255) NOT NULL,
+  `stock` int(11) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id_product`, `size`),
+  CONSTRAINT `chk_product_sizes_stock` CHECK (`stock` >= 0),
+  CONSTRAINT `fk_product_sizes_product` FOREIGN KEY (`id_product`) REFERENCES `products` (`id`) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_uca1400_ai_ci;
 
 -- stylishoes.purchases definition
 CREATE TABLE IF NOT EXISTS`purchases` (
@@ -60,6 +68,7 @@ CREATE TABLE IF NOT EXISTS `purchase_details` (
   `id_detail` int(11) NOT NULL AUTO_INCREMENT,
   `id_purchase` int(11) NOT NULL,
   `id_product` int(11) NOT NULL,
+  `size` varchar(255) DEFAULT NULL,
   `quantity` int(11) NOT NULL,
   `unit_price` decimal(10, 2) NOT NULL, -- Precio congelado al momento de la compra
   PRIMARY KEY (`id_detail`),
@@ -83,4 +92,17 @@ CREATE TABLE IF NOT EXISTS `audit_log` (
   PRIMARY KEY (`id`),
   KEY `idx_audit_user` (`user_id`),
   CONSTRAINT `fk_audit_users` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_uca1400_ai_ci;
+
+-- stylishoes.contact_messages definition
+CREATE TABLE IF NOT EXISTS `contact_messages` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `fullname` varchar(150) NOT NULL,
+  `country` char(2) NOT NULL,
+  `email` varchar(254) NOT NULL,
+  `message` text NOT NULL,
+  `ip` varchar(45) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_contact_messages_created_at` (`created_at`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_uca1400_ai_ci;

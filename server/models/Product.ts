@@ -4,9 +4,18 @@ export interface Product {
   name: string;
   description: string;
   price: number;
-  stock: number;
-  size: string;
+  sizes: ProductSize[];
   image_url: string;
+}
+
+export interface ProductSize {
+  size: string;
+  stock: number;
+}
+
+export interface ProductSizeInput {
+  size: string;
+  stock?: number;
 }
 
 /** Datos parciales que llegan del formulario del admin. */
@@ -15,7 +24,6 @@ export type ProductInput = {
   name?: string | null;
   description?: string | null;
   price?: number | string | null;
-  stock?: number | string | null;
-  size?: string | number[] | null;
+  sizes?: ProductSizeInput[] | null;
   image_url?: string | null;
 };

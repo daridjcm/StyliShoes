@@ -53,3 +53,7 @@ export async function withTransaction<T>(
     connection.release();
   }
 }
+
+export async function closeDatabasePool(): Promise<void> {
+  await pool.end();
+}

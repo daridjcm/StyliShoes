@@ -1,5 +1,6 @@
 import { join, resolve, sep } from "path";
 import * as auth from "./server/controllers/auth.controller.js";
+import * as contact from "./server/controllers/contact.controller.js";
 import * as products from "./server/controllers/product.controller.js";
 import * as purchases from "./server/controllers/purchase.controller.js";
 import { getJwtSecret, TRUST_PROXY } from "./server/lib/config.js";
@@ -23,6 +24,7 @@ const apiRoutes = {
   "POST /api/login": auth.loginUser,
   "POST /api/logout": auth.logoutUser,
   "GET /api/me": auth.currentUser,
+  "POST /api/contact": contact.createContactMessage,
 
   "GET /api/products": products.getProducts,
   "POST /api/products": products.createProduct,
