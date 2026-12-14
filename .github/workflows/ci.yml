@@ -32,6 +32,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
       - name: Create the isolated test schema
         run: sed 's/stylishoes/stylishoes_test/g' database/schema.sql | mariadb --host=127.0.0.1 --user=root
         env:
