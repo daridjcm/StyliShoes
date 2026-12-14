@@ -37,7 +37,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mariadb-client
       - name: Create the isolated test schema
-        run: sed 's/stylishoes/stylishoes_test/g' database/schema.sql | mariadb --host=127.0.0.1 --user=root
+        run: sed 's/stylishoes/stylishoes_test/g' database/schema.sql | mariadb --skip-ssl --host=127.0.0.1 --user=root
         env:
           MYSQL_PWD: test-password
       - run: bun test
