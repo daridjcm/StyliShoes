@@ -56,7 +56,7 @@ export default function PurchaseHistory({ user }) {
       {purchases && (
         <table>
           <thead>
-            <tr><th>ID Purchase</th><th>ID Customer</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th><th>Actions</th></tr>
+            <tr><th>ID Purchase</th><th>ID Customer</th><th>Customer</th><th>Date</th><th>Items / sizes</th><th>Total</th><th>Status</th><th>Actions</th></tr>
           </thead>
           <tbody>
             {purchases.length ? purchases.map((purchase) => (
@@ -65,6 +65,11 @@ export default function PurchaseHistory({ user }) {
                 <td>{purchase.id_customer}</td>
                 <td>{purchase.customer}</td>
                 <td>{new Date(purchase.date).toLocaleDateString()}</td>
+                <td>{purchase.items.map((item) => (
+                  <div key={item.id_detail}>
+                    {item.product_name} · {item.size === null ? 'Size not recorded' : `Size ${item.size}`} × {item.quantity}
+                  </div>
+                ))}</td>
                 <td><strong>${purchase.total.toFixed(2)}</strong></td>
                 <td>
                   {purchase.status}
@@ -76,7 +81,7 @@ export default function PurchaseHistory({ user }) {
                   )}
                 </td>
               </tr>
-            )) : <tr><td colSpan="7" className="cart-empty">No purchases recorded yet.</td></tr>}
+            )            ) : <tr><td colSpan="8" className="cart-empty">No purchases recorded yet.</td></tr>}
           </tbody>
         </table>
       )}
@@ -87,19 +92,20 @@ export default function PurchaseHistory({ user }) {
           <p>{new Date(invoice.date).toLocaleDateString()} · {invoice.customer}</p>
           <table>
             <thead>
-              <tr><th>Product Name</th><th>Quantity</th><th>Unit Price</th><th>Subtotal</th></tr>
+              <tr><th>Product Name</th><th>Size</th><th>Quantity</th><th>Unit Price</th><th>Subtotal</th></tr>
             </thead>
             <tbody>
               {invoice.items.length ? invoice.items.map((item) => (
                 <tr key={item.id_detail}>
                   <td>{item.product_name}</td>
+                  <td>{item.size ?? '—'}</td>
                   <td>{item.quantity}</td>
                   <td>${item.unit_price.toFixed(2)}</td>
                   <td>${item.subtotal.toFixed(2)}</td>
                 </tr>
-              )) : <tr><td colSpan="4" className="cart-empty">No item details for this invoice.</td></tr>}
+              )) : <tr><td colSpan="5" className="cart-empty">No item details for this invoice.</td></tr>}
             </tbody>
-            <tfoot><tr><th colSpan="3">Total</th><th>${invoice.total.toFixed(2)}</th></tr></tfoot>
+            <tfoot><tr><th colSpan="4">Total</th><th>${invoice.total.toFixed(2)}</th></tr></tfoot>
           </table>
           <button type="button" onClick={downloadSelectedInvoice}>Download invoice PDF</button>
         </section>

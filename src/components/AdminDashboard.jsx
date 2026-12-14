@@ -9,8 +9,9 @@ import {
   updatePurchaseStatus,
 } from '../services/api.js';
 
-const FORM_FIELDS = ['id', 'category', 'name', 'description', 'size', 'price'];
-const SIZE_FORMAT = /^\d+(,\d+)*$/;
+const FORM_FIELDS = ['id', 'category', 'name', 'description', 'price'];
+const SIZE_FORMAT = /^\d{1,255}$/;
+const MAX_STOCK = 4294967295;
 
 export default function AdminDashboard({ user }) {
   const [products, setProducts] = useState([]);
@@ -19,6 +20,8 @@ export default function AdminDashboard({ user }) {
   const [pendingPurchases, setPendingPurchases] = useState([]);
   const [purchaseError, setPurchaseError] = useState('');
   const [updatingPurchaseId, setUpdatingPurchaseId] = useState(null);
+  const [sizeRows, setSizeRows] = useState([]);
+  const [newSize, setNewSize] = useState('');
   const formRef = useRef(null);
 
   async function loadProducts() {
@@ -41,12 +44,20 @@ export default function AdminDashboard({ user }) {
 
   function resetForm() {
     formRef.current.reset();
+    setSizeRows([]);
+    setNewSize('');
     setMode('CREATE');
   }
 
   function selectProduct(product) {
     const { elements } = formRef.current;
     FORM_FIELDS.forEach((field) => { elements.namedItem(field).value = product[field] ?? ''; });
+    setSizeRows((product.sizes ?? []).map(({ size, stock }) => ({
+      size,
+      stock: String(stock),
+      originalStock: stock,
+    })));
+    setNewSize('');
     setMode('UPDATE');
   }
 
@@ -69,13 +80,37 @@ export default function AdminDashboard({ user }) {
     const formData = new FormData(form);
     if (!form.elements.namedItem('image').files.length) formData.delete('image');
 
-    if (!SIZE_FORMAT.test(formData.get('size'))) return alert('Please enter a valid size format (e.g., 38,39,40).');
+    if (
+      !sizeRows.length ||
+      sizeRows.length > 100 ||
+      sizeRows.some(({ size, stock }) =>
+        !SIZE_FORMAT.test(size) ||
+        !/^\d+$/.test(stock) ||
+        !Number.isSafeInteger(Number(stock)) ||
+        Number(stock) > MAX_STOCK) ||
+      new Set(sizeRows.map(({ size }) => size)).size !== sizeRows.length
+    ) {
+      return alert('Add unique numeric sizes and enter a valid non-negative stock for each size.');
+    }
+    formData.set('sizes', JSON.stringify(sizeRows.map(({ size, stock, originalStock }) => ({
+      size,
+      ...(originalStock === null || Number(stock) !== originalStock ? { stock: Number(stock) } : {}),
+    }))));
     const price = String(formData.get('price'));
     if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(price) || !(Number(price) > 0)) {
       return alert('Please enter a valid price with up to two decimal places.');
     }
 
     return submit(() => saveProduct(mode === 'CREATE' ? 'POST' : 'PUT', formData));
+  }
+
+  function addSize() {
+    if (!SIZE_FORMAT.test(newSize) || sizeRows.some(({ size }) => size === newSize)) {
+      return alert('Enter a unique numeric size.');
+    }
+    if (sizeRows.length >= 100) return alert('A product can have at most 100 sizes.');
+    setSizeRows((current) => [...current, { size: newSize, stock: '0', originalStock: null }]);
+    setNewSize('');
   }
 
   function handleDelete() {
@@ -107,12 +142,17 @@ export default function AdminDashboard({ user }) {
         {purchaseError && <p className="form-hint">{purchaseError}</p>}
         {pendingPurchases.length ? (
           <table>
-            <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Items</th><th>Total</th><th>Actions</th></tr></thead>
             <tbody>{pendingPurchases.map((purchase) => (
               <tr key={purchase.id_purchase}>
                 <td>#{purchase.id_purchase}</td>
                 <td>{purchase.customer}</td>
                 <td>{new Date(purchase.date).toLocaleDateString()}</td>
+                <td>{purchase.items.map((item) => (
+                  <div key={item.id_detail}>
+                    {item.product_name} · {item.size === null ? 'Size not recorded' : `Size ${item.size}`} × {item.quantity}
+                  </div>
+                ))}</td>
                 <td>${purchase.total.toFixed(2)}</td>
                 <td>
                   <button type="button" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'aceptado')}>Accept</button>
@@ -133,7 +173,7 @@ export default function AdminDashboard({ user }) {
         <button type="button" onClick={handleDelete}>
           <i className="fa-solid fa-user-pen" aria-hidden="true" /> Delete Product <i className="fa-solid fa-trash" aria-hidden="true" />
         </button>
-        <button type="button" onClick={() => formRef.current.reset()}>Clear Form</button>
+        <button type="button" onClick={resetForm}>Clear Form</button>
       </div>
       <div className="crud-layout">
         <div className="crud-form-side">
@@ -147,8 +187,53 @@ export default function AdminDashboard({ user }) {
             </Field>
             <Field id="inputName" label="Product Name" type="text" name="name" required />
             <Field id="inputDescription" label="Description" type="text" name="description" required />
-            <Field id="inputSize" label="Size (Ej: 38,39,40)" type="text" name="size" required />
             <Field id="inputPrice" label="Price" type="number" name="price" min="0.01" max="99999999.99" step="0.01" required />
+            <div className="size-editor">
+              <label htmlFor="inputNewSize">Add size</label>
+              <div>
+                <input
+                  id="inputNewSize"
+                  type="text"
+                  inputMode="numeric"
+                  value={newSize}
+                  onChange={(event) => setNewSize(event.target.value)}
+                />
+                <button type="button" onClick={addSize}>Add size</button>
+              </div>
+              {sizeRows.length ? (
+                <table>
+                  <thead><tr><th>Size</th><th>Stock</th><th>Action</th></tr></thead>
+                  <tbody>{sizeRows.map((row, index) => (
+                    <tr key={row.size}>
+                      <td>{row.size}</td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          max={MAX_STOCK}
+                          step="1"
+                          value={row.stock}
+                          aria-label={`Stock for size ${row.size}`}
+                          onChange={(event) => setSizeRows((current) =>
+                            current.map((item, rowIndex) =>
+                              rowIndex === index ? { ...item, stock: event.target.value } : item,
+                            ),
+                          )}
+                        />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => setSizeRows((current) => current.filter((_, rowIndex) => rowIndex !== index))}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              ) : <p className="form-hint">Add at least one size. New sizes start with zero stock.</p>}
+            </div>
             <button type="button" id="btn-submit-crud" onClick={handleSave}>
               {mode === 'CREATE' ? 'Add New Product' : 'Update Product'}
             </button>
@@ -159,13 +244,14 @@ export default function AdminDashboard({ user }) {
           <div id="products-table-container" className="products-table-scroll">
             {loadError ? <p className="form-hint">{loadError}</p> : products.length ? (
               <table>
-                <thead><tr><th>ID</th><th>Category</th><th>Name</th><th>Price</th><th>Action</th></tr></thead>
+                <thead><tr><th>ID</th><th>Category</th><th>Name</th><th>Sizes / stock</th><th>Price</th><th>Action</th></tr></thead>
                 <tbody>
                   {products.map((product) => (
                     <tr key={product.id}>
                       <td><strong>{product.id}</strong></td>
                       <td>{product.category}</td>
                       <td>{product.name}</td>
+                      <td>{(product.sizes ?? []).map(({ size, stock }) => `${size}: ${stock}`).join(', ') || 'No sizes'}</td>
                       <td>${Number(product.price).toFixed(2)}</td>
                       <td><button type="button" className="btn-select-prod" onClick={() => selectProduct(product)}>Select</button></td>
                     </tr>

@@ -3,10 +3,12 @@ import type { Purchase, PurchaseItem, PurchaseStatus } from "../models/Purchase"
 
 export interface PurchaseLineInput {
   id_product: number;
+  size: string;
   quantity: number;
 }
 
 export class InvalidPurchaseError extends Error {}
+export class InsufficientStockError extends Error {}
 
 type PurchaseRow = {
   id_purchase: number;
@@ -18,17 +20,21 @@ type PurchaseRow = {
 };
 
 type PurchaseItemRow = {
+  id_purchase: number;
   id_detail: number;
   id_product: number;
   product_name: string;
+  size: string | null;
   quantity: number | string;
   unit_price: number | string;
   subtotal: number | string;
 };
 
-type ProductPriceRow = {
-  id: number;
+type ProductSizeRow = {
+  id_product: number;
+  size: string;
   price: number | string;
+  stock: number | string;
 };
 
 const MAX_DECIMAL_CENTS = 9_999_999_999;
@@ -56,55 +62,99 @@ const toPurchase = (row: PurchaseRow): Purchase => ({
   items: [],
 });
 
-async function listItems(idPurchase: number): Promise<PurchaseItem[]> {
+async function listItemsForPurchases(idPurchases: number[]): Promise<Map<number, PurchaseItem[]>> {
+  const itemsByPurchase = new Map<number, PurchaseItem[]>();
+  if (!idPurchases.length) return itemsByPurchase;
+
+  const placeholders = idPurchases.map(() => "?").join(", ");
   const rows = await query<PurchaseItemRow>(
-    `SELECT d.id_detail, d.id_product, p.name AS product_name, d.quantity,
-            d.unit_price, d.quantity * d.unit_price AS subtotal
+    `SELECT d.id_purchase, d.id_detail, d.id_product, p.name AS product_name,
+            d.size, d.quantity, d.unit_price, d.quantity * d.unit_price AS subtotal
      FROM purchase_details d
      JOIN products p ON p.id = d.id_product
-     WHERE d.id_purchase = ?
-     ORDER BY d.id_detail`,
-    [idPurchase],
+     WHERE d.id_purchase IN (${placeholders})
+     ORDER BY d.id_purchase, d.id_detail`,
+    idPurchases,
   );
-  return rows.map((row) => ({
-    id_detail: Number(row.id_detail),
-    id_product: Number(row.id_product),
-    product_name: row.product_name,
-    quantity: Number(row.quantity),
-    unit_price: Number(row.unit_price),
-    subtotal: Number(row.subtotal),
-  }));
+  for (const row of rows) {
+    const idPurchase = Number(row.id_purchase);
+    const items = itemsByPurchase.get(idPurchase) ?? [];
+    items.push({
+      id_detail: Number(row.id_detail),
+      id_product: Number(row.id_product),
+      product_name: row.product_name,
+      size: row.size,
+      quantity: Number(row.quantity),
+      unit_price: Number(row.unit_price),
+      subtotal: Number(row.subtotal),
+    });
+    itemsByPurchase.set(idPurchase, items);
+  }
+  return itemsByPurchase;
+}
+
+async function listItems(idPurchase: number): Promise<PurchaseItem[]> {
+  return (await listItemsForPurchases([idPurchase])).get(idPurchase) ?? [];
 }
 
 export const PurchaseRepository = {
   async createWithItems(idCustomer: number, items: PurchaseLineInput[]): Promise<number> {
     return withTransaction(async (connection) => {
-      const quantities = new Map<number, number>();
+      const quantities = new Map<string, PurchaseLineInput>();
       for (const item of items) {
-        quantities.set(item.id_product, (quantities.get(item.id_product) ?? 0) + item.quantity);
+        const key = JSON.stringify([item.id_product, item.size]);
+        const current = quantities.get(key);
+        quantities.set(key, {
+          ...item,
+          quantity: (current?.quantity ?? 0) + item.quantity,
+        });
       }
 
-      const productIds = [...quantities.keys()];
-      const placeholders = productIds.map(() => "?").join(", ");
-      // Bloquea los productos mientras se congela su precio en la factura.
-      const products = await query<ProductPriceRow>(
-        `SELECT id, price FROM products WHERE id IN (${placeholders}) FOR UPDATE`,
-        productIds,
+      const purchaseItems = [...quantities.values()].sort((a, b) =>
+        a.id_product - b.id_product || a.size.localeCompare(b.size));
+      const lockConditions = purchaseItems.map(() => "(ps.id_product = ? AND ps.size = ?)").join(" OR ");
+      const lockParams = purchaseItems.flatMap(({ id_product, size }) => [id_product, size]);
+      const sizes = await query<ProductSizeRow>(
+        `SELECT ps.id_product, ps.size, ps.stock, p.price
+         FROM product_sizes ps
+         JOIN products p ON p.id = ps.id_product
+         WHERE ${lockConditions}
+         ORDER BY ps.id_product, ps.size
+         FOR UPDATE`,
+        lockParams,
         connection,
       );
-      const productsById = new Map(products.map((product) => [Number(product.id), product]));
+      const sizesByKey = new Map(sizes.map((row) => [
+        JSON.stringify([Number(row.id_product), row.size]),
+        row,
+      ]));
       let totalCents = 0;
-      const purchaseItems = [...quantities].map(([idProduct, quantity]) => {
-        const product = productsById.get(idProduct);
-        if (!product) throw new InvalidPurchaseError("Order contains an unknown product");
-        const unitPriceCents = priceToCents(product.price);
+      const pricedItems = purchaseItems.map((item) => {
+        const productSize = sizesByKey.get(JSON.stringify([item.id_product, item.size]));
+        if (!productSize) throw new InvalidPurchaseError("Order contains an unknown product size");
+        if (Number(productSize.stock) < item.quantity) {
+          throw new InsufficientStockError("The selected size does not have enough stock");
+        }
+        const unitPriceCents = priceToCents(productSize.price);
         if (unitPriceCents <= 0) throw new InvalidPurchaseError("A product has an invalid price");
-        totalCents += unitPriceCents * quantity;
-        return { idProduct, quantity, unitPriceCents };
+        totalCents += unitPriceCents * item.quantity;
+        return { ...item, unitPriceCents };
       });
 
       if (totalCents > MAX_DECIMAL_CENTS) {
         throw new InvalidPurchaseError("The order total exceeds the supported limit");
+      }
+
+      for (const item of pricedItems) {
+        const result = await run(
+          `UPDATE product_sizes SET stock = stock - ?
+           WHERE id_product = ? AND size = ? AND stock >= ?`,
+          [item.quantity, item.id_product, item.size, item.quantity],
+          connection,
+        );
+        if (result.affectedRows !== 1) {
+          throw new InsufficientStockError("The selected size does not have enough stock");
+        }
       }
 
       const purchase = await run(
@@ -113,10 +163,11 @@ export const PurchaseRepository = {
         connection,
       );
 
-      for (const item of purchaseItems) {
+      for (const item of pricedItems) {
         await run(
-          "INSERT INTO purchase_details (id_purchase, id_product, quantity, unit_price) VALUES (?, ?, ?, ?)",
-          [purchase.insertId, item.idProduct, item.quantity, (item.unitPriceCents / 100).toFixed(2)],
+          `INSERT INTO purchase_details (id_purchase, id_product, size, quantity, unit_price)
+           VALUES (?, ?, ?, ?, ?)`,
+          [purchase.insertId, item.id_product, item.size, item.quantity, (item.unitPriceCents / 100).toFixed(2)],
           connection,
         );
       }
@@ -126,7 +177,12 @@ export const PurchaseRepository = {
 
   async listByCustomer(idCustomer: number): Promise<Purchase[]> {
     const rows = await query<PurchaseRow>(`${SELECT} WHERE p.id_customer = ? ORDER BY p.date DESC`, [idCustomer]);
-    return rows.map(toPurchase);
+    const purchases = rows.map(toPurchase);
+    const itemsByPurchase = await listItemsForPurchases(purchases.map(({ id_purchase }) => id_purchase));
+    return purchases.map((purchase) => ({
+      ...purchase,
+      items: itemsByPurchase.get(purchase.id_purchase) ?? [],
+    }));
   },
 
   async findForCustomer(idPurchase: number, idCustomer: number): Promise<Purchase | null> {
@@ -150,7 +206,12 @@ export const PurchaseRepository = {
 
   async listPending(): Promise<Purchase[]> {
     const rows = await query<PurchaseRow>(`${SELECT} WHERE p.status = 'pendiente' ORDER BY p.date ASC`);
-    return rows.map(toPurchase);
+    const purchases = rows.map(toPurchase);
+    const itemsByPurchase = await listItemsForPurchases(purchases.map(({ id_purchase }) => id_purchase));
+    return purchases.map((purchase) => ({
+      ...purchase,
+      items: itemsByPurchase.get(purchase.id_purchase) ?? [],
+    }));
   },
 
   async updatePendingStatus(
@@ -158,15 +219,45 @@ export const PurchaseRepository = {
     idCustomer: number | null,
     status: PurchaseStatus,
   ): Promise<boolean> {
-    const customerFilter = idCustomer === null ? "" : " AND id_customer = ?";
-    const params = idCustomer === null
-      ? [status, idPurchase]
-      : [status, idPurchase, idCustomer];
-    const result = await run(
-      `UPDATE purchases SET status = ? WHERE id_purchase = ?${customerFilter} AND status = 'pendiente'`,
-      params,
-    );
-    return result.affectedRows > 0;
+    return withTransaction(async (connection) => {
+      const rows = await query<{ id_customer: number; status: PurchaseStatus }>(
+        "SELECT id_customer, status FROM purchases WHERE id_purchase = ? FOR UPDATE",
+        [idPurchase],
+        connection,
+      );
+      const purchase = rows[0];
+      if (
+        !purchase ||
+        purchase.status !== "pendiente" ||
+        (idCustomer !== null && Number(purchase.id_customer) !== idCustomer)
+      ) {
+        return false;
+      }
+
+      if (status === "cancelado" || status === "declinado") {
+        const details = await query<{ id_product: number; size: string | null; quantity: number | string }>(
+          "SELECT id_product, size, quantity FROM purchase_details WHERE id_purchase = ? FOR UPDATE",
+          [idPurchase],
+          connection,
+        );
+        for (const detail of details) {
+          if (detail.size === null) continue;
+          await run(
+            `INSERT INTO product_sizes (id_product, size, stock) VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE stock = stock + VALUES(stock)`,
+            [detail.id_product, detail.size, Number(detail.quantity)],
+            connection,
+          );
+        }
+      }
+
+      const result = await run(
+        "UPDATE purchases SET status = ? WHERE id_purchase = ? AND status = 'pendiente'",
+        [status, idPurchase],
+        connection,
+      );
+      return result.affectedRows === 1;
+    });
   },
 
   async findStatusById(idPurchase: number): Promise<Pick<Purchase, "id_customer" | "status"> | null> {

@@ -32,21 +32,22 @@ export async function buildInvoicePdf(purchase) {
 
   autoTable(doc, {
     startY: 70,
-    head: [["Product Name", "Quantity", "Unit Price", "Subtotal"]],
+    head: [["Product Name", "Size", "Quantity", "Unit Price", "Subtotal"]],
     body: purchase.items.length
       ? purchase.items.map((item) => [
         item.product_name,
+        item.size ?? "—",
         item.quantity,
         `$${item.unit_price.toFixed(2)}`,
         `$${item.subtotal.toFixed(2)}`,
       ])
-      : [["No item details available", "", "", ""]],
+      : [["No item details available", "", "", "", ""]],
     headStyles: { fillColor: [114, 7, 7], textColor: [255, 255, 255], fontStyle: "bold" },
     styles: { font: "helvetica", fontSize: 10, vAlign: "middle" },
     columnStyles: {
-      1: { halign: "center" },
-      2: { halign: "right" },
+      2: { halign: "center" },
       3: { halign: "right" },
+      4: { halign: "right" },
     },
   });
 

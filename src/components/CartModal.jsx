@@ -1,6 +1,16 @@
 import { useEffect } from 'react';
 
-export default function CartModal({ open, items, total, onClose, onRemove, onCheckout, onInvoice }) {
+export default function CartModal({
+  open,
+  items,
+  total,
+  onClose,
+  onRemove,
+  onSizeChange,
+  onQuantityChange,
+  onCheckout,
+  onInvoice,
+}) {
   useEffect(() => {
     if (!open) return undefined;
     const closeOnEscape = (event) => event.key === 'Escape' && onClose();
@@ -26,11 +36,35 @@ export default function CartModal({ open, items, total, onClose, onRemove, onChe
         </div>
         <div className="modal-body">
           <ul id="cart-items" className="cart-list">
-            {items.length ? items.map(({ key, product }) => (
+            {items.length ? items.map(({ key, product, size, quantity }) => (
               <li className="cart-item" key={key}>
                 <img src={product.image_url || undefined} alt={product.name} loading="lazy" />
-                <div className="cart-item-info"><h4>{product.name}</h4><span>${Number(product.price).toFixed(2)}</span></div>
-                <button type="button" className="cart-item-remove" onClick={() => onRemove(product.id)}>Remove</button>
+                <div className="cart-item-info">
+                  <h4>{product.name}</h4>
+                  <span>${Number(product.price).toFixed(2)} each</span>
+                  <label>
+                    Size
+                    <select value={size ?? ''} onChange={(event) => onSizeChange(key, event.target.value)}>
+                      <option value="">Choose a size</option>
+                      {(product.sizes ?? []).map((item) => (
+                        <option key={item.size} value={item.size} disabled={item.stock === 0}>
+                          {item.size}{item.stock === 0 ? ' (out of stock)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Quantity
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      value={quantity}
+                      onChange={(event) => onQuantityChange(key, event.target.value)}
+                    />
+                  </label>
+                </div>
+                <button type="button" className="cart-item-remove" onClick={() => onRemove(key)}>Remove</button>
               </li>
             )) : <li className="cart-empty">Your cart is empty.</li>}
           </ul>

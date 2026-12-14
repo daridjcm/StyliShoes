@@ -4,6 +4,7 @@ export interface PurchaseItem {
   id_detail: number;
   id_product: number;
   product_name: string;
+  size: string | null;
   quantity: number;
   unit_price: number;
   subtotal: number;

@@ -23,7 +23,7 @@ export default function ContactPage() {
         <section>
           <form className="form" onSubmit={handleSubmit}>
             <Field id="inputFullname" label="Full Name" type="text" name="fullname" autoComplete="name" required />
-            <Field id="inputCountry" label="Select your country" as="select" name="country" defaultValue="">
+            <Field id="inputCountry" label="Select your country" as="select" name="country" defaultValue="" required>
               <option value="" disabled>Select the country</option>
               {countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
             </Field>
