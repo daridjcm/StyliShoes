@@ -1,10 +1,12 @@
-import { BreadcrumbHeader, Footer, LOGO } from '../components/Layout.jsx';
+import Breadcrumb from '../components/Breadcrumb.jsx';
+import { Footer, LOGO, SiteHeader } from '../components/Layout.jsx';
 
 export default function AboutPage() {
   return (
     <>
-      <BreadcrumbHeader page="About Us" showLogo={true} />
-      <main>
+      <SiteHeader />
+      <Breadcrumb page="About Us" />
+      <main id="main-content">
         <section className="page-container">
           <div className="about-hero">
             <img src={LOGO} alt="StyliShoes" id="logo-about" />

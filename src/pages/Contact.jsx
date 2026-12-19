@@ -1,4 +1,5 @@
-import { BreadcrumbHeader, Footer } from '../components/Layout.jsx';
+import Breadcrumb from '../components/Breadcrumb.jsx';
+import { Footer, SiteHeader } from '../components/Layout.jsx';
 import { Field, TermsCheck, formValues } from '../components/FormFields.jsx';
 import { ROUTES, navigate } from '../routes.js';
 import { countries } from '../data/countries.js';
@@ -18,10 +19,12 @@ async function handleSubmit(event) {
 export default function ContactPage() {
   return (
     <>
-      <BreadcrumbHeader page="Contact" />
-      <main>
+      <SiteHeader />
+      <Breadcrumb page="Contact" />
+      <main id="main-content">
         <section>
           <form className="form" onSubmit={handleSubmit}>
+            <h1 className="form-title">Contact Us</h1>
             <Field id="inputFullname" label="Full Name" type="text" name="fullname" autoComplete="name" required />
             <Field id="inputCountry" label="Select your country" as="select" name="country" defaultValue="" required>
               <option value="" disabled>Select the country</option>
@@ -33,7 +36,9 @@ export default function ContactPage() {
             />
             <Field id="inputMessage" label="Message" as="textarea" name="message" rows="4" required />
             <TermsCheck />
-            <button type="submit">Submit</button>
+            <button type="submit">
+              Submit <i className="fa-solid fa-paper-plane" aria-hidden="true" />
+            </button>
           </form>
         </section>
       </main>

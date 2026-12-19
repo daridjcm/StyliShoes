@@ -1,4 +1,5 @@
-import { BreadcrumbHeader, Footer } from '../components/Layout.jsx';
+import Breadcrumb from '../components/Breadcrumb.jsx';
+import { Footer, SiteHeader } from '../components/Layout.jsx';
 
 const terms = [
   'In first instance, the terms and conditions of this website are valid and enforceable.',
@@ -14,8 +15,9 @@ const terms = [
 export default function TermsPage() {
   return (
     <>
-      <BreadcrumbHeader page="Terms and Conditions" />
-      <main>
+      <SiteHeader />
+      <Breadcrumb page="Terms and Conditions" />
+      <main id="main-content">
         <section>
           <h1>Terms and Conditions</h1>
           <p>Welcome to StyliShoes, a website that offers a variety of shoes for men and women. By using our website, you agree to be bound by these terms and conditions. If you do not agree with any part of these terms and conditions, please do not use our website.</p>
