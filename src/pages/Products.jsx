@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import Breadcrumb from '../components/Breadcrumb.jsx';
 import CartModal from '../components/CartModal.jsx';
 import ProductCard from '../components/ProductCard.jsx';
-import { BreadcrumbHeader, Footer } from '../components/Layout.jsx';
+import { Footer, SiteHeader } from '../components/Layout.jsx';
 import { useCart } from '../hooks/useCart.js';
 import { ROUTES, navigate } from '../routes.js';
 import { createPurchase, describeError, downloadInvoice, getLatestPurchaseId, getProducts } from '../services/api.js';
@@ -46,9 +47,15 @@ export default function ProductsPage() {
       });
       setLastPurchaseId(id_purchase);
       alert(message);
-      if (confirm('Download invoice now?')) await downloadInvoice(id_purchase);
       cart.clear();
       closeCart();
+      try {
+        setProducts(await getProducts());
+      } catch (refreshError) {
+        console.error('Error refreshing product stock:', refreshError);
+        alert(`Purchase completed, but stock could not be refreshed: ${describeError(refreshError)}`);
+      }
+      if (confirm('Download invoice now?')) await downloadInvoice(id_purchase);
     } catch (error) {
       alert(`Error processing purchase: ${describeError(error)}`);
     }
@@ -68,18 +75,30 @@ export default function ProductsPage() {
 
   return (
     <>
-      <BreadcrumbHeader page="Products">
-        <button type="button" id="cart-btn" aria-label="Open shopping cart" onClick={() => setIsCartOpen(true)}>
-          Cart ({cart.count})
+      <SiteHeader>
+        <button
+          type="button"
+          id="cart-btn"
+          className="btn btn-quiet"
+          aria-label={`Open shopping cart, ${cart.count} items`}
+          onClick={() => setIsCartOpen(true)}
+        >
+          <i className="fa-solid fa-cart-shopping" aria-hidden="true" /> Cart ({cart.count})
         </button>
-      </BreadcrumbHeader>
-      <main>
+      </SiteHeader>
+      <Breadcrumb page="Products" />
+      <main id="main-content">
         <section>
           <h2>Products</h2>
           <div id="product-list" className="product-grid">
             {products.length
               ? products.map((product) => <ProductCard key={product.id} product={product} onAdd={cart.add} />)
-              : <p>No products available at the moment.</p>}
+              : (
+                <div className="empty-state" role="status">
+                  <i className="fa-solid fa-box-open" aria-hidden="true" />
+                  <p>No products available at the moment.</p>
+                </div>
+              )}
           </div>
         </section>
         <CartModal

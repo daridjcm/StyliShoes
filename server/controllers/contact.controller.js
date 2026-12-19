@@ -19,6 +19,9 @@ export async function createContactMessage(req) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new HttpError(400, "A valid JSON request body is required");
   }
+  if (Object.keys(body).some((key) => !["fullname", "country", "email", "message"].includes(key))) {
+    throw new HttpError(400, "Unknown contact fields");
+  }
 
   const fullname = typeof body.fullname === "string" ? body.fullname.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim().toUpperCase() : "";

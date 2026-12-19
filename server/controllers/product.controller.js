@@ -66,7 +66,23 @@ function productId(value) {
 }
 
 async function readProductForm(req) {
-  const form = await req.formData();
+  const contentType = (req.headers.get("content-type") ?? "").split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "multipart/form-data") {
+    throw new HttpError(400, "Product writes require multipart/form-data");
+  }
+  let form;
+  try {
+    form = await req.formData();
+  } catch {
+    throw new HttpError(400, "Malformed multipart form");
+  }
+  const allowedFields = new Set(["id", "name", "category", "description", "sizes", "price", "image"]);
+  const seenFields = new Set();
+  for (const [field] of form.entries()) {
+    if (!allowedFields.has(field)) throw new HttpError(400, "Unknown product fields");
+    if (seenFields.has(field)) throw new HttpError(400, "Duplicate product fields");
+    seenFields.add(field);
+  }
   const sizesText = form.get("sizes");
   let sizes;
   if (sizesText !== null) {
@@ -129,7 +145,20 @@ export async function updateProduct(req) {
 
 export async function deleteProduct(req) {
   const admin = await requireAdmin(req);
-  const id = (await req.formData()).get("id");
+  const contentType = (req.headers.get("content-type") ?? "").split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "multipart/form-data") {
+    throw new HttpError(400, "Product writes require multipart/form-data");
+  }
+  let form;
+  try {
+    form = await req.formData();
+  } catch {
+    throw new HttpError(400, "Malformed multipart form");
+  }
+  for (const [field] of form.entries()) {
+    if (field !== "id") throw new HttpError(400, "Unknown product fields");
+  }
+  const id = form.get("id");
   if (!id) throw new HttpError(400, "Missing product ID");
 
   const validId = productId(id);

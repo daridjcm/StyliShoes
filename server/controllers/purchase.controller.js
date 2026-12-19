@@ -7,6 +7,7 @@ import {
 } from "../repositories/PurchaseRepo.ts";
 import { buildInvoicePdf } from "../services/invoice.service.js";
 import { recordAudit } from "../services/audit.service.js";
+import { readJson } from "../lib/http.js";
 
 function positiveId(value, message = "Invalid purchase ID") {
   const id = Number(value);
@@ -16,11 +17,12 @@ function positiveId(value, message = "Invalid purchase ID") {
 
 export async function createPurchase(req) {
   const user = await requireUser(req);
-  let body;
-  try {
-    body = await req.json();
-  } catch {
+  const body = await readJson(req);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new HttpError(400, "A valid JSON request body is required");
+  }
+  if (Object.keys(body).some((key) => key !== "items")) {
+    throw new HttpError(400, "Unknown purchase fields");
   }
   const { items } = body ?? {};
   if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
@@ -99,6 +101,38 @@ export async function cancelPurchase(req, _url, id) {
   return json({ message: "Purchase canceled successfully" });
 }
 
+export async function completePurchase(req, _url, id) {
+  const user = await requireUser(req);
+  const purchaseId = positiveId(id);
+
+  const body = await readJson(req);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new HttpError(400, "A valid JSON request body is required");
+  }
+  if (Object.keys(body).some((key) => key !== "status")) {
+    throw new HttpError(400, "Unknown completion fields");
+  }
+  if (body?.status !== "completed") {
+    throw new HttpError(400, 'status must be "completed"');
+  }
+
+  const result = await PurchaseRepository.completePurchaseForCustomer(purchaseId, user.id);
+  if (!result.ok) {
+    if (result.reason === "not_found") throw new HttpError(404, "Purchase not found");
+    if (result.reason === "forbidden") {
+      throw new HttpError(404, "Purchase not found");
+    }
+    throw new HttpError(409, "Only accepted purchases can be completed");
+  }
+
+  return json({
+    message: "Purchase completed successfully",
+    purchase: result.purchase,
+    id_purchase: result.purchase.id_purchase,
+    status: result.purchase.status,
+  });
+}
+
 export async function getPendingPurchases(req) {
   await requireAdmin(req);
   const purchases = await PurchaseRepository.listPending();
@@ -107,11 +141,12 @@ export async function getPendingPurchases(req) {
 
 export async function updatePurchaseStatus(req, _url, id) {
   const admin = await requireAdmin(req);
-  let body;
-  try {
-    body = await req.json();
-  } catch {
+  const body = await readJson(req);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new HttpError(400, "A valid JSON request body is required");
+  }
+  if (Object.keys(body).some((key) => key !== "status")) {
+    throw new HttpError(400, "Unknown status fields");
   }
   if (!["accepted", "declined"].includes(body?.status)) {
     throw new HttpError(400, 'status must be "accepted" or "declined"');

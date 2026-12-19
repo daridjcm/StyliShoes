@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import AdminDashboard from '../components/AdminDashboard.jsx';
+import Breadcrumb from '../components/Breadcrumb.jsx';
 import PurchaseHistory from '../components/PurchaseHistory.jsx';
-import { Footer } from '../components/Layout.jsx';
+import { Footer, SiteHeader } from '../components/Layout.jsx';
 import { ROUTES, navigate } from '../routes.js';
 import { logout } from '../services/api.js';
 import { getUser } from '../services/session.js';
@@ -34,19 +35,24 @@ export default function DashboardPage() {
 
   return (
     <>
-      <a href={ROUTES.home} style={{ margin: 30, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <i className="fa-solid fa-arrow-left" style={{ height: 30, width: 30 }} aria-hidden="true" /> Back
-      </a>
-      <div id="dashboard">
-        {user && (
-          <>
-            <button type="button" onClick={handleLogout} style={{ margin: '0 30px 20px' }}>
-              <i className="fa-solid fa-right-to-bracket" aria-hidden="true" /> Log out
+      {user && (
+        <>
+          <SiteHeader page="Dashboard">
+            <a className="header-link" href={ROUTES.home}>
+              <i className="fa-solid fa-arrow-left" aria-hidden="true" /> Back
+            </a>
+            <button type="button" className="btn btn-quiet btn-compact" onClick={handleLogout}>
+              <i className="fa-solid fa-right-from-bracket" aria-hidden="true" /> Log out
             </button>
-            {user.isAdmin ? <AdminDashboard user={user} /> : <PurchaseHistory user={user} />}
-          </>
-        )}
-      </div>
+          </SiteHeader>
+          <Breadcrumb page="Dashboard" />
+          <main id="main-content">
+            <div id="dashboard" className="page-container">
+              {user.isAdmin ? <AdminDashboard user={user} /> : <PurchaseHistory user={user} />}
+            </div>
+          </main>
+        </>
+      )}
       <Footer />
     </>
   );

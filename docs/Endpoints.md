@@ -59,7 +59,7 @@ Las escrituras requieren administrador.
 | `sizes` | JSON de `{ size, stock }[]`; talla numérica única y stock entero no negativo |
 | `price` | Mayor que 0, máximo `99999999.99`, 2 decimales |
 | `description` | Hasta 60 000 caracteres |
-| `image` | JPEG, PNG, GIF o WebP, hasta 5 MB (se valida el contenido) |
+| `image` | JPEG, PNG, GIF o WebP, hasta 5 MB; nombre con una sola extensión compatible, firma y estructura válidas, dimensiones máximas de 10 000 px y 40 millones de píxeles |
 
 Cada producto devuelve `id, category, name, description, price, sizes: [{ size, stock }], image_url`.
 Las tallas nuevas empiezan con stock `0`; el administrador puede editar el stock por talla.

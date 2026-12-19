@@ -1,3 +1,4 @@
+import type { PoolConnection } from "mysql2/promise";
 import { query, run, withTransaction } from "../database";
 import type { Purchase, PurchaseItem, PurchaseStatus } from "../models/Purchase";
 
@@ -9,6 +10,10 @@ export interface PurchaseLineInput {
 
 export class InvalidPurchaseError extends Error {}
 export class InsufficientStockError extends Error {}
+
+export type CompletePurchaseResult =
+  | { ok: true; purchase: Purchase }
+  | { ok: false; reason: "not_found" | "forbidden" | "invalid_status" };
 
 type PurchaseRow = {
   id_purchase: number;
@@ -62,7 +67,10 @@ const toPurchase = (row: PurchaseRow): Purchase => ({
   items: [],
 });
 
-async function listItemsForPurchases(idPurchases: number[]): Promise<Map<number, PurchaseItem[]>> {
+async function listItemsForPurchases(
+  idPurchases: number[],
+  connection?: PoolConnection,
+): Promise<Map<number, PurchaseItem[]>> {
   const itemsByPurchase = new Map<number, PurchaseItem[]>();
   if (!idPurchases.length) return itemsByPurchase;
 
@@ -75,6 +83,7 @@ async function listItemsForPurchases(idPurchases: number[]): Promise<Map<number,
      WHERE d.id_purchase IN (${placeholders})
      ORDER BY d.id_purchase, d.id_detail`,
     idPurchases,
+    connection,
   );
   for (const row of rows) {
     const idPurchase = Number(row.id_purchase);
@@ -95,6 +104,40 @@ async function listItemsForPurchases(idPurchases: number[]): Promise<Map<number,
 
 async function listItems(idPurchase: number): Promise<PurchaseItem[]> {
   return (await listItemsForPurchases([idPurchase])).get(idPurchase) ?? [];
+}
+
+async function completePurchaseForCustomer(
+  idPurchase: number,
+  idCustomer: number,
+): Promise<CompletePurchaseResult> {
+  return withTransaction(async (connection) => {
+    const rows = await query<{ id_customer: number; status: PurchaseStatus }>(
+      "SELECT id_customer, status FROM purchases WHERE id_purchase = ? FOR UPDATE",
+      [idPurchase],
+      connection,
+    );
+    const purchase = rows[0];
+    if (!purchase) return { ok: false, reason: "not_found" };
+    if (Number(purchase.id_customer) !== idCustomer) return { ok: false, reason: "forbidden" };
+    if (purchase.status !== "accepted") return { ok: false, reason: "invalid_status" };
+
+    const result = await run(
+      `UPDATE purchases SET status = 'completed'
+       WHERE id_purchase = ? AND id_customer = ? AND status = 'accepted'`,
+      [idPurchase, idCustomer],
+      connection,
+    );
+    if (result.affectedRows !== 1) return { ok: false, reason: "invalid_status" };
+
+    const updatedRows = await query<PurchaseRow>(
+      `${SELECT} WHERE p.id_purchase = ? AND p.id_customer = ?`,
+      [idPurchase, idCustomer],
+      connection,
+    );
+    const updated = toPurchase(updatedRows[0]);
+    updated.items = (await listItemsForPurchases([idPurchase], connection)).get(idPurchase) ?? [];
+    return { ok: true, purchase: updated };
+  });
 }
 
 export const PurchaseRepository = {
@@ -267,4 +310,7 @@ export const PurchaseRepository = {
     );
     return rows[0] ?? null;
   },
+
+  completePurchaseForCustomer,
+  completePurchase: completePurchaseForCustomer,
 };

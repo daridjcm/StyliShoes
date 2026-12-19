@@ -3,12 +3,15 @@ import jwt from "jsonwebtoken";
 import { query, run, closeDatabasePool } from "../server/database";
 import {
   cancelPurchase,
+  completePurchase,
   createPurchase,
   getPendingPurchases,
   getPurchaseById,
+  getLatestPurchaseId,
   updatePurchaseStatus,
 } from "../server/controllers/purchase.controller.js";
 import { safely } from "../server/lib/http.js";
+import { pickImage } from "../server/services/image.service.js";
 
 type TestUser = { id: number; admin: boolean };
 
@@ -25,6 +28,18 @@ function request(path: string, user: TestUser, body?: unknown): Request {
   if (body !== undefined) headers.set("content-type", "application/json");
   return new Request(`http://localhost${path}`, {
     method: body === undefined ? "GET" : "POST",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+function patchRequest(path: string, user: TestUser, body?: unknown): Request {
+  const headers = new Headers({
+    cookie: `session=${jwt.sign({ id: user.id, v: 0 }, secret, { algorithm: "HS256" })}`,
+  });
+  if (body !== undefined) headers.set("content-type", "application/json");
+  return new Request(`http://localhost${path}`, {
+    method: "PATCH",
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -94,7 +109,52 @@ afterAll(async () => {
   await closeDatabasePool();
 });
 
+describe("image uploads", () => {
+  test("rejects deceptive names and fake image content", async () => {
+    await expect(pickImage(new File(["<script>"], "photo.php.png", { type: "image/png" }))).rejects.toBeInstanceOf(Error);
+    await expect(pickImage(new File(["fake"], "photo.png.php", { type: "image/png" }))).rejects.toBeInstanceOf(Error);
+
+    const pngSignature = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    await expect(pickImage(new File([pngSignature], "photo.png", { type: "image/png" }))).rejects.toBeInstanceOf(Error);
+  });
+});
+
 describe("purchase endpoints", () => {
+  test("returns the latest purchase only for the authenticated customer", async () => {
+    const own = await createOrder(customer, "38", 1);
+    await createOrder(otherCustomer, "38", 1);
+
+    const ownResponse = await safely("test own latest purchase", () =>
+      getLatestPurchaseId(request("/api/purchases/latest", customer)),
+    );
+    expect(ownResponse.status).toBe(200);
+    expect(Number((await ownResponse.json()).id_purchase)).toBe(Number(own.body.id_purchase));
+
+    const otherResponse = await safely("test other latest purchase", () =>
+      getLatestPurchaseId(request("/api/purchases/latest", otherCustomer)),
+    );
+    expect(otherResponse.status).toBe(200);
+  });
+
+  test("rejects unknown or array purchase bodies", async () => {
+    const unknown = await safely("test unknown purchase fields", () =>
+      createPurchase(request("/api/purchases", customer, {
+        items: [{ id_product: productId, size: "38", quantity: 1 }],
+        total: 0.01,
+      })),
+    );
+    expect(unknown.status).toBe(400);
+
+    const array = await safely("test array purchase body", () =>
+      createPurchase(request("/api/purchases", customer, [
+        { id_product: productId, size: "38", quantity: 1 },
+      ])),
+    );
+    expect(array.status).toBe(400);
+  });
+
   test("creates a pending order and reserves the selected size", async () => {
     const { response, body } = await createOrder(customer, "38", 2);
 
@@ -175,5 +235,88 @@ describe("purchase endpoints", () => {
     );
 
     expect(response.status).toBe(404);
+  });
+
+  test("lets the customer confirm receipt of an accepted order", async () => {
+    const { body } = await createOrder(customer, "38", 1);
+    const id = Number(body.id_purchase);
+    await updatePurchaseStatus(
+      request(`/api/admin/purchases/${id}`, admin, { status: "accepted" }),
+      new URL("http://localhost"),
+      String(id),
+    );
+
+    const response = await safely("test complete purchase", () =>
+      completePurchase(
+        patchRequest(`/api/purchases/${id}/complete`, customer, { status: "completed" }),
+        new URL("http://localhost"),
+        String(id),
+      ),
+    );
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.purchase.status).toBe("completed");
+    expect(result.purchase.id_purchase).toBe(id);
+    expect(Number(await stockFor("38"))).toBe(3);
+
+    const rows = await query<{ status: string }>("SELECT status FROM purchases WHERE id_purchase = ?", [id]);
+    expect(rows[0].status).toBe("completed");
+
+    const repeated = await safely("test repeat completion", () =>
+      completePurchase(
+        patchRequest(`/api/purchases/${id}/complete`, customer, { status: "completed" }),
+        new URL("http://localhost"),
+        String(id),
+      ),
+    );
+    expect(repeated.status).toBe(409);
+  });
+
+  test("rejects invalid completion attempts", async () => {
+    const pending = await createOrder(customer, "38", 1);
+    const pendingId = Number(pending.body.id_purchase);
+    const pendingResponse = await safely("test complete pending purchase", () =>
+      completePurchase(
+        patchRequest(`/api/purchases/${pendingId}/complete`, customer, { status: "completed" }),
+        new URL("http://localhost"),
+        String(pendingId),
+      ),
+    );
+    expect(pendingResponse.status).toBe(409);
+
+    const accepted = await createOrder(customer, "38", 1);
+    const acceptedId = Number(accepted.body.id_purchase);
+    await updatePurchaseStatus(
+      request(`/api/admin/purchases/${acceptedId}`, admin, { status: "accepted" }),
+      new URL("http://localhost"),
+      String(acceptedId),
+    );
+
+    const foreignResponse = await safely("test complete another customer's purchase", () =>
+      completePurchase(
+        patchRequest(`/api/purchases/${acceptedId}/complete`, otherCustomer, { status: "completed" }),
+        new URL("http://localhost"),
+        String(acceptedId),
+      ),
+    );
+    expect(foreignResponse.status).toBe(404);
+
+    const invalidBody = await safely("test complete with invalid status", () =>
+      completePurchase(
+        patchRequest(`/api/purchases/${acceptedId}/complete`, customer, { status: "cancelled" }),
+        new URL("http://localhost"),
+        String(acceptedId),
+      ),
+    );
+    expect(invalidBody.status).toBe(400);
+
+    const missing = await safely("test complete missing purchase", () =>
+      completePurchase(
+        patchRequest("/api/purchases/999999/complete", customer, { status: "completed" }),
+        new URL("http://localhost"),
+        "999999",
+      ),
+    );
+    expect(missing.status).toBe(404);
   });
 });

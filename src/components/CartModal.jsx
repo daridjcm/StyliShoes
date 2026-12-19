@@ -24,6 +24,7 @@ export default function CartModal({
       className={`modal-overlay${open ? ' active' : ''}`}
       aria-hidden={!open}
       role="dialog"
+      aria-modal="true"
       aria-labelledby="cart-modal-title"
       onClick={(event) => event.target === event.currentTarget && onClose()}
     >
@@ -64,14 +65,30 @@ export default function CartModal({
                     />
                   </label>
                 </div>
-                <button type="button" className="cart-item-remove" onClick={() => onRemove(key)}>Remove</button>
+                <button
+                  type="button"
+                  className="cart-item-remove"
+                  aria-label={`Remove ${product.name} from cart`}
+                  onClick={() => onRemove(key)}
+                >
+                  Remove
+                </button>
               </li>
-            )) : <li className="cart-empty">Your cart is empty.</li>}
+            )) : (
+              <li className="cart-empty" role="status">
+                <i className="fa-solid fa-cart-shopping" aria-hidden="true" />
+                <p>Your cart is empty.</p>
+              </li>
+            )}
           </ul>
         </div>
         <div className="modal-footer">
-          <button type="button" id="checkout-btn" onClick={onCheckout}>Buy</button>
-          <button type="button" id="invoice-btn" onClick={onInvoice}>Download Invoice <i className="fa-solid fa-download" aria-hidden="true" /></button>
+          <button type="button" id="checkout-btn" className="btn" onClick={onCheckout}>
+            <i className="fa-solid fa-credit-card" aria-hidden="true" /> Buy
+          </button>
+          <button type="button" id="invoice-btn" className="btn btn-quiet" onClick={onInvoice}>
+            Download Invoice <i className="fa-solid fa-download" aria-hidden="true" />
+          </button>
           <p>Total: $<span id="cart-total-price">{total.toFixed(2)}</span></p>
         </div>
       </div>

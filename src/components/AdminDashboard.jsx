@@ -139,41 +139,66 @@ export default function AdminDashboard({ user }) {
       <h1>Welcome {user.username} (Admin)</h1>
       <section>
         <h2>Pending orders</h2>
-        {purchaseError && <p className="form-hint">{purchaseError}</p>}
+        {purchaseError && <p className="form-hint form-message--error" role="alert">{purchaseError}</p>}
         {pendingPurchases.length ? (
-          <table>
-            <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Items</th><th>Total</th><th>Actions</th></tr></thead>
-            <tbody>{pendingPurchases.map((purchase) => (
-              <tr key={purchase.id_purchase}>
-                <td>#{purchase.id_purchase}</td>
-                <td>{purchase.customer}</td>
-                <td>{new Date(purchase.date).toLocaleDateString()}</td>
-                <td>{purchase.items.map((item) => (
-                  <div key={item.id_detail}>
-                    {item.product_name} · {item.size === null ? 'Size not recorded' : `Size ${item.size}`} × {item.quantity}
-                  </div>
-                ))}</td>
-                <td>${purchase.total.toFixed(2)}</td>
-                <td>
-                  <button type="button" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'accepted')}>Accept</button>
-                  <button type="button" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'declined')}>Decline</button>
-                </td>
-              </tr>
-            ))}</tbody>
-          </table>
+          <div className="table-responsive">
+            <table>
+              <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Items</th><th>Total</th><th>Actions</th></tr></thead>
+              <tbody>{pendingPurchases.map((purchase) => (
+                <tr key={purchase.id_purchase}>
+                  <td>
+                    <strong>#{purchase.id_purchase}</strong>
+                    <span className="status-badge status-badge--pending">
+                      <i className="fa-solid fa-clock" aria-hidden="true" /> pending
+                    </span>
+                  </td>
+                  <td>{purchase.customer}</td>
+                  <td>{new Date(purchase.date).toLocaleDateString()}</td>
+                  <td>{purchase.items.map((item) => (
+                    <div key={item.id_detail}>
+                      {item.product_name} · {item.size === null ? 'Size not recorded' : `Size ${item.size}`} × {item.quantity}
+                    </div>
+                  ))}</td>
+                  <td><strong>${purchase.total.toFixed(2)}</strong></td>
+                  <td>
+                    <div className="table-actions">
+                      <button type="button" className="btn btn-success btn-compact" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'accepted')}>
+                        <i className="fa-solid fa-check" aria-hidden="true" /> Accept
+                      </button>
+                      <button type="button" className="btn btn-danger btn-compact" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'declined')}>
+                        <i className="fa-solid fa-xmark" aria-hidden="true" /> Decline
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
         ) : !purchaseError ? <p className="cart-empty">No pending orders.</p> : null}
       </section>
-      <div className="crud-actions">
-        <button type="button" className={`crud-mode-btn${mode === 'CREATE' ? ' active-mode' : ''}`} onClick={resetForm}>
-          <i className="fa-solid fa-user-pen" aria-hidden="true" /> Add Product <i className="fa-solid fa-square-plus" aria-hidden="true" />
+      <div className="crud-actions" role="group" aria-label="Product actions">
+        <button
+          type="button"
+          className={`crud-mode-btn btn btn-quiet${mode === 'CREATE' ? ' active-mode' : ''}`}
+          aria-pressed={mode === 'CREATE'}
+          onClick={resetForm}
+        >
+          <i className="fa-solid fa-plus" aria-hidden="true" /> Add Product
         </button>
-        <button type="button" className={`crud-mode-btn${mode === 'UPDATE' ? ' active-mode' : ''}`} onClick={() => setMode('UPDATE')}>
-          <i className="fa-solid fa-user-pen" aria-hidden="true" /> Update Product <i className="fa-solid fa-floppy-disk" aria-hidden="true" />
+        <button
+          type="button"
+          className={`crud-mode-btn btn btn-quiet${mode === 'UPDATE' ? ' active-mode' : ''}`}
+          aria-pressed={mode === 'UPDATE'}
+          onClick={() => setMode('UPDATE')}
+        >
+          <i className="fa-solid fa-pen" aria-hidden="true" /> Update Product
         </button>
-        <button type="button" onClick={handleDelete}>
-          <i className="fa-solid fa-user-pen" aria-hidden="true" /> Delete Product <i className="fa-solid fa-trash" aria-hidden="true" />
+        <button type="button" className="btn btn-danger" onClick={handleDelete}>
+          <i className="fa-solid fa-trash" aria-hidden="true" /> Delete Product
         </button>
-        <button type="button" onClick={resetForm}>Clear Form</button>
+        <button type="button" className="btn btn-quiet" onClick={resetForm}>
+          <i className="fa-solid fa-eraser" aria-hidden="true" /> Clear Form
+        </button>
       </div>
       <div className="crud-layout">
         <div className="crud-form-side">
@@ -198,7 +223,9 @@ export default function AdminDashboard({ user }) {
                   value={newSize}
                   onChange={(event) => setNewSize(event.target.value)}
                 />
-                <button type="button" onClick={addSize}>Add size</button>
+                <button type="button" className="btn btn-quiet btn-compact" onClick={addSize}>
+                  <i className="fa-solid fa-plus" aria-hidden="true" /> Add size
+                </button>
               </div>
               {sizeRows.length ? (
                 <table>
@@ -224,9 +251,11 @@ export default function AdminDashboard({ user }) {
                       <td>
                         <button
                           type="button"
+                          className="btn btn-danger btn-compact"
+                          aria-label={`Remove size ${row.size}`}
                           onClick={() => setSizeRows((current) => current.filter((_, rowIndex) => rowIndex !== index))}
                         >
-                          Remove
+                          <i className="fa-solid fa-trash" aria-hidden="true" /> Remove
                         </button>
                       </td>
                     </tr>
@@ -234,7 +263,8 @@ export default function AdminDashboard({ user }) {
                 </table>
               ) : <p className="form-hint">Add at least one size. New sizes start with zero stock.</p>}
             </div>
-            <button type="button" id="btn-submit-crud" onClick={handleSave}>
+            <button type="button" id="btn-submit-crud" className="btn btn-block" onClick={handleSave}>
+              <i className={`fa-solid ${mode === 'CREATE' ? 'fa-plus' : 'fa-floppy-disk'}`} aria-hidden="true" />
               {mode === 'CREATE' ? 'Add New Product' : 'Update Product'}
             </button>
           </form>
@@ -242,7 +272,7 @@ export default function AdminDashboard({ user }) {
         <div className="crud-table-side">
           <h3>List of Products Available</h3>
           <div id="products-table-container" className="products-table-scroll">
-            {loadError ? <p className="form-hint">{loadError}</p> : products.length ? (
+            {loadError ? <p className="form-hint form-message--error" role="alert">{loadError}</p> : products.length ? (
               <table>
                 <thead><tr><th>ID</th><th>Category</th><th>Name</th><th>Sizes / stock</th><th>Price</th><th>Action</th></tr></thead>
                 <tbody>

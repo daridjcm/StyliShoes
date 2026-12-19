@@ -1,4 +1,5 @@
-import { Footer, LOGO } from '../components/Layout.jsx';
+import AuthLinks from '../components/AuthLinks.jsx';
+import { Footer, LOGO, SiteHeader } from '../components/Layout.jsx';
 import { ROUTES, navigate } from '../routes.js';
 
 const services = [
@@ -11,30 +12,18 @@ const services = [
 export default function HomePage() {
   return (
     <>
-      <header className="header-container">
-        <img src={LOGO} alt="StyliShoes" id="logo" />
-        <nav aria-label="Main navigation">
-          <ul>
-            <li><a href={ROUTES.home}>Home</a></li>
-            <li><a href={ROUTES.about}>About Us</a></li>
-            <li><a href={ROUTES.products}>Products</a></li>
-            <li><a href={ROUTES.contact}>Contact</a></li>
-          </ul>
-        </nav>
-        <a href={ROUTES.login}>Login <i className="fa-solid fa-right-to-bracket" aria-hidden="true" /></a>
-        <a href={ROUTES.register}>Register <i className="fa-solid fa-user-plus" aria-hidden="true" /></a>
-      </header>
-      <main>
+      <SiteHeader><AuthLinks /></SiteHeader>
+      <main id="main-content">
         <section id="hero">
           <div id="container-hero">
             <img src={LOGO} alt="StyliShoes" id="logo-hero" />
             <h2>Shoes designed for lovers of fashion!</h2>
             <h3>Providing the best shoes for your style.</h3>
             <div id="btn">
-              <button type="button" onClick={() => navigate(ROUTES.products)}>
+              <button type="button" className="btn" onClick={() => navigate(ROUTES.products)}>
                 See Products <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
               </button>
-              <button type="button" onClick={() => navigate(ROUTES.about)}>
+              <button type="button" className="btn btn-ghost" onClick={() => navigate(ROUTES.about)}>
                 Learn more about us <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
               </button>
             </div>

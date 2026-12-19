@@ -9,9 +9,9 @@ export default function ProductCard({ product, onAdd }) {
     <div className="product-card">
       <img src={product.image_url || undefined} alt={product.name} loading="lazy" />
       <div className="product-card-info">
-        <p>{product.name}</p>
-        <p>{product.description}</p>
-        <p>${Number(product.price).toFixed(2)}</p>
+        <p className="product-name">{product.name}</p>
+        <p className="product-description">{product.description}</p>
+        <p className="product-price">${Number(product.price).toFixed(2)}</p>
         <label>
           Size
           <select value={selectedSize} onChange={(event) => setSelectedSize(event.target.value)}>
@@ -25,11 +25,12 @@ export default function ProductCard({ product, onAdd }) {
         </label>
         <button
           type="button"
-          className="btn-add-to-cart"
+          className="btn btn-add-to-cart"
           disabled={!hasStock || !selectedSize}
+          aria-label={`Add ${product.name} to cart`}
           onClick={() => onAdd(product.id, selectedSize)}
         >
-          Add <i className="fa-solid fa-cart-plus" aria-hidden="true" />
+          {hasStock ? <>Add <i className="fa-solid fa-cart-plus" aria-hidden="true" /></> : 'Sold out'}
         </button>
       </div>
     </div>
