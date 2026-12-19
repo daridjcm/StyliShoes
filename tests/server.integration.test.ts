@@ -7,9 +7,11 @@ import {
   createPurchase,
   getPendingPurchases,
   getPurchaseById,
+  getLatestPurchaseId,
   updatePurchaseStatus,
 } from "../server/controllers/purchase.controller.js";
 import { safely } from "../server/lib/http.js";
+import { pickImage } from "../server/services/image.service.js";
 
 type TestUser = { id: number; admin: boolean };
 
@@ -107,7 +109,52 @@ afterAll(async () => {
   await closeDatabasePool();
 });
 
+describe("image uploads", () => {
+  test("rejects deceptive names and fake image content", async () => {
+    await expect(pickImage(new File(["<script>"], "photo.php.png", { type: "image/png" }))).rejects.toBeInstanceOf(Error);
+    await expect(pickImage(new File(["fake"], "photo.png.php", { type: "image/png" }))).rejects.toBeInstanceOf(Error);
+
+    const pngSignature = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    await expect(pickImage(new File([pngSignature], "photo.png", { type: "image/png" }))).rejects.toBeInstanceOf(Error);
+  });
+});
+
 describe("purchase endpoints", () => {
+  test("returns the latest purchase only for the authenticated customer", async () => {
+    const own = await createOrder(customer, "38", 1);
+    await createOrder(otherCustomer, "38", 1);
+
+    const ownResponse = await safely("test own latest purchase", () =>
+      getLatestPurchaseId(request("/api/purchases/latest", customer)),
+    );
+    expect(ownResponse.status).toBe(200);
+    expect(Number((await ownResponse.json()).id_purchase)).toBe(Number(own.body.id_purchase));
+
+    const otherResponse = await safely("test other latest purchase", () =>
+      getLatestPurchaseId(request("/api/purchases/latest", otherCustomer)),
+    );
+    expect(otherResponse.status).toBe(200);
+  });
+
+  test("rejects unknown or array purchase bodies", async () => {
+    const unknown = await safely("test unknown purchase fields", () =>
+      createPurchase(request("/api/purchases", customer, {
+        items: [{ id_product: productId, size: "38", quantity: 1 }],
+        total: 0.01,
+      })),
+    );
+    expect(unknown.status).toBe(400);
+
+    const array = await safely("test array purchase body", () =>
+      createPurchase(request("/api/purchases", customer, [
+        { id_product: productId, size: "38", quantity: 1 },
+      ])),
+    );
+    expect(array.status).toBe(400);
+  });
+
   test("creates a pending order and reserves the selected size", async () => {
     const { response, body } = await createOrder(customer, "38", 2);
 
@@ -252,7 +299,7 @@ describe("purchase endpoints", () => {
         String(acceptedId),
       ),
     );
-    expect(foreignResponse.status).toBe(403);
+    expect(foreignResponse.status).toBe(404);
 
     const invalidBody = await safely("test complete with invalid status", () =>
       completePurchase(

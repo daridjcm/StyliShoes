@@ -1,6 +1,6 @@
 # Seguridad
 
-Última revisión: 2026-12-05.
+Última revisión: 2026-12-19.
 
 ## Pendientes
 
@@ -18,7 +18,7 @@
 | Acceso | Límite de intentos, respuestas uniformes y política de contraseñas; contacto limitado a 5 envíos por IP cada 15 minutos | 02, 04, 16 |
 | Peticiones | Comprobación de `Origin`; máximo 6 MB (16 KB en login y registro) | 03, 06 |
 | Cabeceras | CSP sin dominios externos, HSTS, COOP/CORP y API sin caché | 07, 14, 15 |
-| Imágenes | Validadas y guardadas en `uploads/` | 10 |
+| Imágenes | Firma, estructura, dimensiones y nombre validados; guardadas con nombre generado en `uploads/` | 10 |
 | Auditoría | Cambios de productos y pedidos (no inicios de sesión) | 11 |
 | Desarrollo | `dev` solo en `localhost`; `bun audit` sin vulnerabilidades en la última revisión | 08, 12 |
 

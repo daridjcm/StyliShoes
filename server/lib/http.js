@@ -25,6 +25,10 @@ export const json = (data, status = 200, headers = {}) => Response.json(data, { 
  * Lanza 413 si el body supera `maxBytes`.
  */
 export async function readJson(req, { maxBytes = 16 * 1024 } = {}) {
+  const contentType = (req.headers.get("content-type") ?? "").split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    throw new HttpError(400, "A valid JSON request body is required");
+  }
   const declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > maxBytes) throw new HttpError(413, "Request body too large");
 

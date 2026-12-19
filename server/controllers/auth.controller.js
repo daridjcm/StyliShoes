@@ -43,8 +43,11 @@ export async function registerUser(req) {
   enforceLimit(`register:ip:${ip}`, REGISTER_IP_LIMIT);
 
   const body = await readJson(req);
-  if (!body || typeof body !== "object" || REQUIRED_REGISTER_FIELDS.some((field) => typeof body[field] !== "string" || !body[field].trim())) {
+  if (!body || typeof body !== "object" || Array.isArray(body) || REQUIRED_REGISTER_FIELDS.some((field) => typeof body[field] !== "string" || !body[field].trim())) {
     throw new HttpError(400, "name, lastname, username, email and password are required.");
+  }
+  if (Object.keys(body).some((field) => !REQUIRED_REGISTER_FIELDS.includes(field))) {
+    throw new HttpError(400, "Unknown registration fields");
   }
 
   const data = {
@@ -81,6 +84,10 @@ export async function registerUser(req) {
 export async function loginUser(req) {
   const { ip, secure } = getRequestContext(req);
   const body = await readJson(req);
+  if (body && typeof body === "object" && !Array.isArray(body) &&
+      Object.keys(body).some((field) => !["email", "password"].includes(field))) {
+    throw new HttpError(400, "Unknown login fields");
+  }
   if (
     typeof body?.email !== "string" ||
     typeof body?.password !== "string" ||
