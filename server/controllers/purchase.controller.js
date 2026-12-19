@@ -90,7 +90,7 @@ export async function getInvoicePDF(req, url) {
 
 export async function cancelPurchase(req, _url, id) {
   const user = await requireUser(req);
-  const updated = await PurchaseRepository.updatePendingStatus(positiveId(id), user.id, "cancelado");
+  const updated = await PurchaseRepository.updatePendingStatus(positiveId(id), user.id, "cancelled");
   if (!updated) {
     const purchase = await PurchaseRepository.findStatusById(Number(id));
     if (!purchase || purchase.id_customer !== user.id) throw new HttpError(404, "Purchase not found");
@@ -113,16 +113,16 @@ export async function updatePurchaseStatus(req, _url, id) {
   } catch {
     throw new HttpError(400, "A valid JSON request body is required");
   }
-  if (!["aceptado", "declinado"].includes(body?.estado)) {
-    throw new HttpError(400, 'estado must be "aceptado" or "declinado"');
+  if (!["accepted", "declined"].includes(body?.status)) {
+    throw new HttpError(400, 'status must be "accepted" or "declined"');
   }
 
   const purchaseId = positiveId(id);
-  const updated = await PurchaseRepository.updatePendingStatus(purchaseId, null, body.estado);
+  const updated = await PurchaseRepository.updatePendingStatus(purchaseId, null, body.status);
   if (!updated) {
     if (!(await PurchaseRepository.findStatusById(purchaseId))) throw new HttpError(404, "Purchase not found");
     throw new HttpError(409, "Only pending purchases can be updated");
   }
   await recordAudit({ userId: admin.id, action: "purchase.status", entity: "purchase", entityId: purchaseId, ip: getRequestContext(req).ip });
-  return json({ message: "Purchase status updated successfully", estado: body.estado });
+  return json({ message: "Purchase status updated successfully", status: body.status });
 }

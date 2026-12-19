@@ -135,7 +135,7 @@ describe("purchase endpoints", () => {
     const declinedId = Number(declined.body.id_purchase);
     const declineResponse = await safely("test decline purchase", () =>
       updatePurchaseStatus(
-        request(`/api/admin/purchases/${declinedId}`, admin, { estado: "declinado" }),
+        request(`/api/admin/purchases/${declinedId}`, admin, { status: "declined" }),
         new URL("http://localhost"),
         String(declinedId),
       ),
@@ -145,7 +145,7 @@ describe("purchase endpoints", () => {
     expect(await stockFor("38")).toBe(4);
     const repeatedDecline = await safely("test repeat decline", () =>
       updatePurchaseStatus(
-        request(`/api/admin/purchases/${declinedId}`, admin, { estado: "declinado" }),
+        request(`/api/admin/purchases/${declinedId}`, admin, { status: "declined" }),
         new URL("http://localhost"),
         String(declinedId),
       ),

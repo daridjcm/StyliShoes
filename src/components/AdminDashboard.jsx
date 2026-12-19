@@ -121,10 +121,10 @@ export default function AdminDashboard({ user }) {
     return submit(() => deleteProduct(id));
   }
 
-  async function handlePurchaseStatus(id, estado) {
+  async function handlePurchaseStatus(id, status) {
     setUpdatingPurchaseId(id);
     try {
-      await updatePurchaseStatus(id, estado);
+      await updatePurchaseStatus(id, status);
       setPendingPurchases((current) => current.filter((purchase) => purchase.id_purchase !== id));
       setPurchaseError('');
     } catch (error) {
@@ -155,8 +155,8 @@ export default function AdminDashboard({ user }) {
                 ))}</td>
                 <td>${purchase.total.toFixed(2)}</td>
                 <td>
-                  <button type="button" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'aceptado')}>Accept</button>
-                  <button type="button" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'declinado')}>Decline</button>
+                  <button type="button" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'accepted')}>Accept</button>
+                  <button type="button" disabled={updatingPurchaseId === purchase.id_purchase} onClick={() => handlePurchaseStatus(purchase.id_purchase, 'declined')}>Decline</button>
                 </td>
               </tr>
             ))}</tbody>

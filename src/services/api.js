@@ -50,8 +50,8 @@ export const getPurchaseById = async (id) => (await requestJson(`/api/purchases/
 export const cancelPurchase = (id) => requestJson(`/api/purchases/${id}`, { method: 'DELETE' });
 export const getPendingPurchases = async () =>
   (await requestJson('/api/admin/purchases')).purchases;
-export const updatePurchaseStatus = (id, estado) =>
-  requestJson(`/api/admin/purchases/${id}`, { method: 'PATCH', json: { estado } });
+export const updatePurchaseStatus = (id, status) =>
+  requestJson(`/api/admin/purchases/${id}`, { method: 'PATCH', json: { status } });
 export const getLatestPurchaseId = async () =>
   (await requestJson('/api/purchases/latest')).id_purchase;
 

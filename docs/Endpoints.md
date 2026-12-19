@@ -80,7 +80,7 @@ Requieren sesión; cada cliente solo ve sus pedidos.
 Máximo 100 líneas y 100 unidades por pedido. El total se calcula con los precios de la base de datos. El stock se valida y descuenta transaccionalmente; si una talla no tiene suficiente stock, responde `409`.
 Los detalles de las compras incluyen `size`; los pedidos antiguos pueden tener talla `null`.
 
-**Estados:** `pendiente` → `aceptado`, `declinado` o `cancelado`.
+**Estados:** `pendiente` → `aceptado`, `declinado`, `cancelado` o `completado`.
 
 ## Administración de pedidos
 
@@ -89,6 +89,6 @@ Los detalles de las compras incluyen `size`; los pedidos antiguos pueden tener t
 | Método | Ruta | Datos | Resultado |
 |---|---|---|---|
 | GET | `/api/admin/purchases` | — | Pedidos pendientes con sus líneas y tallas |
-| PATCH | `/api/admin/purchases/:id` | `{ "estado": "aceptado" \| "declinado" }` | `{ message, estado }` |
+| PATCH | `/api/admin/purchases/:id` | `{ "status": "accepted" \| "declined" }` | `{ message, status }` |
 
 Al cancelar o declinar un pedido pendiente se devuelve el stock de sus tallas en la misma transacción, una sola vez. Los pedidos antiguos sin talla no devuelven stock.

@@ -1,4 +1,4 @@
-export type PurchaseStatus = "pendiente" | "aceptado" | "declinado" | "cancelado";
+export type PurchaseStatus = "pending" | "accepted" | "declined" | "cancelled" | "completed";
 
 export interface PurchaseItem {
   id_detail: number;

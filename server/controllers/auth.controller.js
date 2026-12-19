@@ -15,7 +15,7 @@ const LOGIN_EMAIL_LIMIT = { max: 8, windowMs: WINDOW_MS };
 const REGISTER_IP_LIMIT = { max: 10, windowMs: WINDOW_MS };
 
 const GENERIC_REGISTER_MESSAGE =
-  "Si los datos son válidos, la cuenta quedó registrada. Inicia sesión para continuar.";
+  "If the data is valid, the account has been registered. Please log in to continue.";
 
 const normalizeEmail = (email) => email.trim().toLowerCase();
 
@@ -66,7 +66,7 @@ export async function registerUser(req) {
     throw new HttpError(400, "Invalid registration data");
   }
   if (isWeakPassword(data.password, data)) {
-    throw new HttpError(400, "La contraseña es muy común o contiene datos personales. Elige otra.");
+    throw new HttpError(400, "The password is too common or contains personal information. Please choose another.");
   }
 
   try {

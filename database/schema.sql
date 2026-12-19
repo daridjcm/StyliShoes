@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS`purchases` (
   `id_customer` int(11) NOT NULL,
   `total` decimal(10, 2) NOT NULL,
   `date` datetime DEFAULT current_timestamp(),
-  `status` enum('pendiente', 'aceptado', 'declinado', 'cancelado') NOT NULL DEFAULT 'pendiente',
+  `status` enum('pending', 'accepted', 'declined', 'cancelled', 'completed') NOT NULL DEFAULT 'pending',
   PRIMARY KEY (`id_purchase`),
   KEY `fk_purchases_users` (`id_customer`),
   CONSTRAINT `fk_purchases_users` FOREIGN KEY (`id_customer`) REFERENCES `users` (`id`)

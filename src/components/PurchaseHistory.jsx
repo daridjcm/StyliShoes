@@ -42,7 +42,7 @@ export default function PurchaseHistory({ user }) {
     try {
       await cancelPurchase(id);
       setPurchases((current) => current.map((purchase) =>
-        purchase.id_purchase === id ? { ...purchase, status: 'cancelado' } : purchase,
+        purchase.id_purchase === id ? { ...purchase, status: 'cancelled' } : purchase,
       ));
     } catch (err) {
       setError(describeError(err));
@@ -76,7 +76,7 @@ export default function PurchaseHistory({ user }) {
                 </td>
                 <td>
                   <button type="button" onClick={() => showInvoice(purchase.id_purchase)}>View invoice</button>
-                  {purchase.status === 'pendiente' && (
+                  {purchase.status === 'pending' && (
                     <button type="button" onClick={() => handleCancel(purchase.id_purchase)}>Cancel order</button>
                   )}
                 </td>

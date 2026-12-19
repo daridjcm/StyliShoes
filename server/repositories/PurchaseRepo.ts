@@ -158,7 +158,7 @@ export const PurchaseRepository = {
       }
 
       const purchase = await run(
-        "INSERT INTO purchases (id_customer, total, status) VALUES (?, ?, 'pendiente')",
+        "INSERT INTO purchases (id_customer, total, status) VALUES (?, ?, 'pending')",
         [idCustomer, (totalCents / 100).toFixed(2)],
         connection,
       );
@@ -205,7 +205,7 @@ export const PurchaseRepository = {
   },
 
   async listPending(): Promise<Purchase[]> {
-    const rows = await query<PurchaseRow>(`${SELECT} WHERE p.status = 'pendiente' ORDER BY p.date ASC`);
+    const rows = await query<PurchaseRow>(`${SELECT} WHERE p.status = 'pending' ORDER BY p.date ASC`);
     const purchases = rows.map(toPurchase);
     const itemsByPurchase = await listItemsForPurchases(purchases.map(({ id_purchase }) => id_purchase));
     return purchases.map((purchase) => ({
@@ -228,13 +228,13 @@ export const PurchaseRepository = {
       const purchase = rows[0];
       if (
         !purchase ||
-        purchase.status !== "pendiente" ||
+        purchase.status !== "pending" ||
         (idCustomer !== null && Number(purchase.id_customer) !== idCustomer)
       ) {
         return false;
       }
 
-      if (status === "cancelado" || status === "declinado") {
+      if (status === "cancelled" || status === "declined") {
         const details = await query<{ id_product: number; size: string | null; quantity: number | string }>(
           "SELECT id_product, size, quantity FROM purchase_details WHERE id_purchase = ? FOR UPDATE",
           [idPurchase],
@@ -252,7 +252,7 @@ export const PurchaseRepository = {
       }
 
       const result = await run(
-        "UPDATE purchases SET status = ? WHERE id_purchase = ? AND status = 'pendiente'",
+        "UPDATE purchases SET status = ? WHERE id_purchase = ? AND status = 'pending'",
         [status, idPurchase],
         connection,
       );
