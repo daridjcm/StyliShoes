@@ -99,6 +99,37 @@ export async function cancelPurchase(req, _url, id) {
   return json({ message: "Purchase canceled successfully" });
 }
 
+export async function completePurchase(req, _url, id) {
+  const user = await requireUser(req);
+  const purchaseId = positiveId(id);
+
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    throw new HttpError(400, "A valid JSON request body is required");
+  }
+  if (body?.status !== "completed") {
+    throw new HttpError(400, 'status must be "completed"');
+  }
+
+  const result = await PurchaseRepository.completePurchaseForCustomer(purchaseId, user.id);
+  if (!result.ok) {
+    if (result.reason === "not_found") throw new HttpError(404, "Purchase not found");
+    if (result.reason === "forbidden") {
+      throw new HttpError(403, "You are not allowed to complete this purchase");
+    }
+    throw new HttpError(409, "Only accepted purchases can be completed");
+  }
+
+  return json({
+    message: "Purchase completed successfully",
+    purchase: result.purchase,
+    id_purchase: result.purchase.id_purchase,
+    status: result.purchase.status,
+  });
+}
+
 export async function getPendingPurchases(req) {
   await requireAdmin(req);
   const purchases = await PurchaseRepository.listPending();

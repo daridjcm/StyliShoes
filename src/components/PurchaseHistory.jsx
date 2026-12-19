@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   cancelPurchase,
+  completePurchase,
   describeError,
   downloadInvoice,
   getPurchaseById,
@@ -11,6 +12,7 @@ export default function PurchaseHistory({ user }) {
   const [purchases, setPurchases] = useState(null);
   const [invoice, setInvoice] = useState(null);
   const [loadingInvoice, setLoadingInvoice] = useState(false);
+  const [completingPurchaseId, setCompletingPurchaseId] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -49,6 +51,22 @@ export default function PurchaseHistory({ user }) {
     }
   }
 
+  async function handleComplete(id) {
+    setCompletingPurchaseId(id);
+    setError('');
+    try {
+      const result = await completePurchase(id);
+      const updatedStatus = result.purchase?.status ?? result.status ?? 'completed';
+      setPurchases((current) => current.map((purchase) =>
+        purchase.id_purchase === id ? { ...purchase, status: updatedStatus } : purchase,
+      ));
+    } catch (err) {
+      setError(describeError(err));
+    } finally {
+      setCompletingPurchaseId(null);
+    }
+  }
+
   return (
     <>
       <h1>Welcome {user.username} (Customer)</h1>
@@ -78,6 +96,15 @@ export default function PurchaseHistory({ user }) {
                   <button type="button" onClick={() => showInvoice(purchase.id_purchase)}>View invoice</button>
                   {purchase.status === 'pending' && (
                     <button type="button" onClick={() => handleCancel(purchase.id_purchase)}>Cancel order</button>
+                  )}
+                  {purchase.status === 'accepted' && (
+                    <button
+                      type="button"
+                      disabled={completingPurchaseId === purchase.id_purchase}
+                      onClick={() => handleComplete(purchase.id_purchase)}
+                    >
+                      {completingPurchaseId === purchase.id_purchase ? 'Processing...' : 'Pedido recibido'}
+                    </button>
                   )}
                 </td>
               </tr>

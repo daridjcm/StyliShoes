@@ -46,9 +46,15 @@ export default function ProductsPage() {
       });
       setLastPurchaseId(id_purchase);
       alert(message);
-      if (confirm('Download invoice now?')) await downloadInvoice(id_purchase);
       cart.clear();
       closeCart();
+      try {
+        setProducts(await getProducts());
+      } catch (refreshError) {
+        console.error('Error refreshing product stock:', refreshError);
+        alert(`Purchase completed, but stock could not be refreshed: ${describeError(refreshError)}`);
+      }
+      if (confirm('Download invoice now?')) await downloadInvoice(id_purchase);
     } catch (error) {
       alert(`Error processing purchase: ${describeError(error)}`);
     }

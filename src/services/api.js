@@ -48,6 +48,8 @@ export const createPurchase = (order) => post('/api/purchases', order);
 export const getPurchases = async () => (await requestJson('/api/purchases')).purchases;
 export const getPurchaseById = async (id) => (await requestJson(`/api/purchases/${id}`)).purchase;
 export const cancelPurchase = (id) => requestJson(`/api/purchases/${id}`, { method: 'DELETE' });
+export const completePurchase = (id) =>
+  requestJson(`/api/purchases/${id}/complete`, { method: 'PATCH', json: { status: 'completed' } });
 export const getPendingPurchases = async () =>
   (await requestJson('/api/admin/purchases')).purchases;
 export const updatePurchaseStatus = (id, status) =>

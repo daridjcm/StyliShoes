@@ -35,7 +35,6 @@ const apiRoutes = {
   "GET /api/purchases": purchases.getPurchases,
   "GET /api/purchases/invoice": purchases.getInvoicePDF,
   "GET /api/purchases/latest": purchases.getLatestPurchaseId,
-  "GET /api/admin/pedidos": purchases.getPendingPurchases,
   "GET /api/admin/purchases": purchases.getPendingPurchases,
 };
 
@@ -43,7 +42,12 @@ const apiRoutes = {
 const idRoutes = [
   { method: "GET", pattern: /^\/api\/purchases\/(\d+)$/, handler: purchases.getPurchaseById },
   { method: "DELETE", pattern: /^\/api\/purchases\/(\d+)$/, handler: purchases.cancelPurchase },
-  { method: "PATCH", pattern: /^\/api\/admin\/(?:pedidos|purchases)\/(\d+)$/, handler: purchases.updatePurchaseStatus },
+  {
+    method: "PATCH",
+    pattern: /^\/api\/purchases\/(\d+)\/complete$/,
+    handler: purchases.completePurchase,
+  },
+  { method: "PATCH", pattern: /^\/api\/admin\/purchases\/(\d+)$/, handler: purchases.updatePurchaseStatus },
 ];
 
 /** Sirve únicamente archivos descendientes de `baseDir`, también ante rutas codificadas. */
